@@ -1,0 +1,322 @@
+================================================================================
+PLAN REALIZACJI — REV 1
+Produkt docelowy: wymagania.txt REV 2 (biuro + system księgowy + magazyn)
+Ograniczenie kursu: 14 godzin projektowych, zaliczenie z zaawansowanego C++
+Data planu: 2026-03-29
+Status: PLAN DO AKCEPTACJI — bez kodu do czasu zgody na start E0/ALFA
+================================================================================
+
+0. KLUCZOWA DECYZJA ARCHITEKTONICZNA (kurs vs produkt)
+--------------------------------------------------------------------------------
+Pełne wymagania.txt (Next.js + Neon + Vercel + wszystkie M01–M27) NIE mieszczą
+się w 14 godzinach jako kompletny SaaS.
+
+Dlatego realizację dzielimy na DWA TORÓW:
+
+  TOR A — ALFA ZALICZENIOWA (C++, 14 h)     ← to oddajemy prowadzącemu
+  TOR B — PRODUKT DOCELOWY (web + silniki) ← kontynuacja po / poza zajęciami
+
+Zasada spójności:
+  TOR A = deterministyczne SILNIKI domenowe z wymagania.txt
+          (księgi, VAT, FIFO, macierz płac, eksport struktur),
+          bo wymagania już mówią: „matematyka tylko w kodzie, nie w LLM”.
+  TOR B = UI web, multi-tenant, KSeF/ZUS wysyłki, landing, PWA — owija
+          te same silniki (najpierw jako biblioteka C++ / potem port TS
+          albo FFI; decyzja techniczna przy starcie TOR B).
+
+Ocena 3.0 = działająca ALFA TOR A spełniająca kryteria pkt 1 prowadzącego.
+Wyższa ocena = testy + Boost + 4 zagadnienia zaawansowanego C++.
+
+
+1. MAPOWANIE KRYTERIÓW PROWADZĄCEGO → TEN PROJEKT
+--------------------------------------------------------------------------------
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ PKT 1 — OCENA 3.0 (musi być)                                                │
+├──────────────────────────┬──────────────────────────────────────────────────┤
+│ Własna, spójna realizacja│ Silnik księgowy sp. z o.o. (alfa konsolowa)      │
+│ Inny/rozszerzony vs PP2  │ Nowy temat: pełne księgi + VAT + MAG FIFO + płace│
+│ Prezentacja ≤ ostatnie   │ Demo CLI: spółka → FV → dekret → FIFO → lista    │
+│                          │ płac → eksport JSON/XML + --help                 │
+│ Zewn. biblioteka ≠ testy │ nlohmann/json (import/eksport danych, JPK-lite)  │
+│                          │ ALTERNATYWA: pugixml — jeśli wolisz XML-first    │
+│                          │ WYBÓR ZAMROŻONY W PLANIE: nlohmann/json          │
+│ Alfa kompletna           │ Scenariusz end-to-end z sekcji 4 poniżej         │
+│ README.md                │ build, run, zależności, AI policy, mapa modułów  │
+│ Pomoc w aplikacji        │ CLI: -h / --help (Boost.Program_options)         │
+│ Repo (publiczne)         │ GitHub public — osobne repo projektu zaliczeniow.│
+│ AI — przyznanie się      │ README sekcja „AI policy” (wzór lexbor)          │
+└──────────────────────────┴──────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ PKT 2 — PODNOSZENIE OCENY                                                   │
+├──────────────────────────┬──────────────────────────────────────────────────┤
+│ Testy +0,5               │ GoogleTest — unit testy silnika FIFO + macierzy  │
+│                          │ płac (min. 1 typ, 1 funkcjonalność; cel: więcej)│
+│ Boost +0,5 (≠ lib z pkt1)│ Boost.Program_options (--help, tryby)            │
+│                          │ + Boost.Multiprecision (cpp_dec_float — kwoty)   │
+│                          │ + (opcjonalnie) Boost.PFR do dump struktur debug │
+│                          │ NIE używamy json z Boosta — json = nlohmann      │
+│ 4 zagadnienia C++ + do 1 │ Patrz sekcja 3 — zamrożona czwórka               │
+└──────────────────────────┴──────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ PKT 3 — JAKOŚĆ                                                              │
+├──────────────────────────┬──────────────────────────────────────────────────┤
+│ >1 plik własnego kodu    │ Tak — układ katalogów sekcja 5                   │
+│ Wytyczne C++ / staranność│ C++20, RAII, brak raw new bez potrzeby,          │
+│                          │ wąskie nagłówki, nazwy EN w kodzie, PL w docs    │
+│ Zespół                   │ Domyślnie 1 osoba. Zespół tylko za zgodą prowadz.│
+│                          │ + jawny podział pracy w README                   │
+└──────────────────────────┴──────────────────────────────────────────────────┘
+
+
+2. ALFA ZALICZENIOWA — ZAKRES FUNKCJONALNY (wycinek wymagania.txt)
+--------------------------------------------------------------------------------
+Nazwa robocza programu:  ksiegowosc-alfa  (CLI)
+
+Cel użytkownika alfy:
+  „Uruchamiam program, zakładam spółkę demo, wprowadzam faktury i ruchy
+   magazynowe, widzę dekrety Wn/Ma, wycenę FIFO, prostą listę płac i
+   eksportuję pakiet JSON (zalążek JPK/VAT).”
+
+MODUŁY ALFY (mapowanie na wymagania.txt):
+
+  A-M01  Spółka + plan kont (uproszczony szablon sp. z o.o.)     ← M01/M08 szkielet
+  A-M08  Podwójny zapis, dziennik, obrotówka (sumy Wn=Ma)         ← M08
+  A-M12  VAT 23/8/5/zw na fakturze + rejestr sprzedaży/zakupu     ← M12 (MVP)
+  A-M04  Faktury jako obiekty domenowe (ręczne, BEZ OCR/KSeF)     ← M04 okrojone
+  A-M11  Magazyn: PZ/WZ, stany, wycena FIFO, KWS                  ← M11 MVP (D4)
+  A-M15  Płace: macierz UoP / UZ student<26 / UZ >=26 (baseline)  ← M15.4 wycinek
+  A-M13  Eksport „JPK-lite” / pakiet okresowy → JSON (nlohmann)   ← M13 zalążek
+  A-M27  Testy GoogleTest: FIFO + macierz składek                 ← M27 wycinek
+
+WYRAŹNIE POZA ALFĄ (14 h) — zostaje w TOR B:
+  landing/cennik/blog, auth multi-tenant web, KSeF wysyłka, ZUS/PFRON certy,
+  OCR, Enable Banking, CIT estoński pełny, OSS/WHT, PWA/push, freelancer,
+  inwestycje, dywidendy, LLM, pełne JPK XML produkcyjne, Neon/Vercel.
+
+Zgodność z decyzjami D1–D6 wymagania.txt:
+  D1/D2  W alfie tylko GENEROWANIE eksportu (json) — brak wysyłek urzędowych.
+  D3     Brak bank-API; ewentualnie później import CSV „jak wyciąg”.
+  D4     Magazyn = FIFO księgowy, nie BaseLinker.  ✓
+  D5     Stawki jako parametry w pliku config (łatwa zmiana); disclaimer TEST.
+  D6     Kod alfy od zera w C++.
+
+
+3. CZTERY ZAGADNIENIA ZAAWANSOWANEGO C++ (na +1)
+--------------------------------------------------------------------------------
+Wybór zamrożony (da się pokazać w kodzie alfy i omówić na prezentacji):
+
+  Z1. Szablony / generic programming
+      Silnik kwot i kontener dokumentów: szablonowe polityki zaokrągleń /
+      typ Money oparty o multiprecision albo wrapper.
+
+  Z2. Semantyka przenoszenia (move) + RAII
+      Przenoszenie dużych dzienników/dokumentów bez zbędnych kopii;
+      unikalne właściciele zasobów plikowych (eksport).
+
+  Z3. std::variant / algebra typów dokumentów
+      Dokument = variant<Faktura, PZ, WZ, ListaPlac, PolecenieKsiegowania>
+      + visit do dekretacji (zamiast speaghetti if-ów).
+
+  Z4. Smart pointers + jasna własność
+      shared_ptr/weak_ptr lub unique_ptr do KartotekiSpolek / PlanuKont;
+      zero „gołych” new w ścieżce głównej.
+
+Rezerwa (gdy zdążysz pokazać więcej na prezce, bez obiecywania w DoD):
+  concepts (C++20) na typach pieniężnych, ranges do filtrów dziennika,
+  Boost.PFR do debug dump.
+
+
+4. SCENARIUSZ DEMO ALFY (Definition of Done — zaliczenie)
+--------------------------------------------------------------------------------
+Użytkownik po `cmake --build` i `./ksiegowosc-alfa --help` wie, co robi program.
+
+Scenariusz obowiązkowy (skrypt lub komendy interaktywne / plik poleceń):
+
+  1. Utwórz spółkę demo (NIP fikcyjny, nazwa, rok podatkowy).
+  2. Załaduj szablon planu kont.
+  3. Dodaj kontrahenta + fakturę sprzedaży VAT 23% → dekret + rejestr VAT.
+  4. PZ przyjęcia towaru (2 dostawy różne ceny) → WZ częściowe → pokaż FIFO
+     i KWS oraz dekret magazynowy.
+  5. Dodaj pracownika UoP i UZ student <26 → wylicz listę płac (baseline).
+  6. Pokaż obrotówkę (Wn == Ma).
+  7. Eksportuj okres do out/okres.json (nlohmann/json).
+  8. Uruchom testy: ctest / gtest — FIFO + macierz płac zielone.
+
+Fail alfy = którykolwiek krok 1–8 nie działa albo brak README/--help/AI policy.
+
+
+5. STRUKTURA REPO ALFY (C++)
+--------------------------------------------------------------------------------
+ksiegowosc-alfa/
+  README.md                 # uruchomienie, zależności, AI policy, mapa
+  AI_POLICY.md              # lub sekcja w README (wzór lexbor)
+  CMakeLists.txt
+  cmake/                    # Find*.cmake gdy potrzeba
+  include/ksiegowosc/
+    money.hpp
+    company.hpp
+    ledger.hpp
+    vat.hpp
+    invoice.hpp
+    warehouse.hpp
+    payroll.hpp
+    export_json.hpp
+    document.hpp            # variant dokumentów
+  src/
+    main.cpp                # CLI + program_options
+    ledger.cpp
+    vat.cpp
+    warehouse_fifo.cpp
+    payroll_matrix.cpp
+    export_json.cpp
+    demo_scenario.cpp
+  tests/
+    test_fifo.cpp
+    test_payroll_matrix.cpp
+  data/
+    chart_of_accounts_demo.json
+    rates_baseline.json     # stawki wersjonowane (D5-lite)
+  docs/
+    wymagania.txt           # kopia / link do pełnej specyfikacji produktu
+    plan-realizacji.txt     # ten plik
+  third_party/              # lub FetchContent: nlohmann_json, googletest
+                            # Boost: systemowy BOOST_ROOT (jak na zajęciach)
+
+Zależności:
+  - C++20, CMake ≥ 3.20
+  - Boost ≥ 1.82 (Program_options skompilowane; Multiprecision header-only)
+  - nlohmann/json (FetchContent)
+  - GoogleTest (FetchContent) — TYLKO testy (+0,5), nie jako „lib z pkt 1”
+
+
+6. HARMONOGRAM 14 GODZIN PROJEKTOWYCH
+--------------------------------------------------------------------------------
+Założenie: bloki ~2 h (7 spotkań) albo równoważny czas własny + konsultacje.
+Bufor ryzyka wbudowany w H6–H7.
+
+── H1–H2 (fundament + CLI) ────────────────────────────────────────────────
+  - Repo publiczne, CMake, szkielety katalogów, README szkielet + AI policy
+  - Boost.Program_options: --help, --demo, --export, --company
+  - Money (Multiprecision) + test kompilacji
+  - Zagadnienia: Z2 start (RAII plików), Z4 start (unique_ptr Company)
+  DoD bloku: program wypisuje help i wersję Boost/json.
+
+── H3–H4 (księgi + VAT + faktura) ──────────────────────────────────────────
+  - Plan kont, dekret Wn/Ma, kontrola bilansowania
+  - Faktura + rejestr VAT 23/8/5
+  - document.hpp jako variant (Z3)
+  - Eksport fragmentu rejestru do JSON (nlohmann) — tu widać lib z pkt 1
+  DoD bloku: demo kroków 1–3 + obrotówka się bilansuje.
+
+── H5–H6 (magazyn FIFO + płace wycinek) ────────────────────────────────────
+  - PZ/WZ, kolejka FIFO, KWS, dekret MAG
+  - Macierz: UoP, UZ student<26, UZ >=26 (baseline ze stawek w JSON)
+  - GoogleTest: test_fifo + test_payroll_matrix
+  - Boost.PFR opcjonalnie do debug dump Result płac
+  DoD bloku: kroki 4–5 + testy zielone.
+
+── H7 (sklejenie alfy + prezka) ────────────────────────────────────────────
+  - demo_scenario end-to-end (kroki 1–8)
+  - README final: build Windows/Linux, zależności, AI, mapa do wymagania.txt
+  - Porządki jakości (nazwy, brak oczywistych smellów, >1 plik ✓)
+  - Próba prezentacji 5–8 min: problem → demo → Boost/json/testy → 4 zagadnienia
+  DoD bloku = DoD alfy (sekcja 4).
+
+JEŚLI ZOSTANIE CZAS (nie blokuje 3.0):
+  - import prostego CSV „wyciąg” → dekrety
+  - druga metoda wyceny (średnia ważona) za flagą
+  - więcej testów regresji stawek
+
+
+7. BIBLIOTEKI — TABELA „NIENAKŁADANIA SIĘ” (ważne na ocenę)
+--------------------------------------------------------------------------------
+  Cel zaliczeniowy          | Biblioteka              | Gdzie w kodzie
+  --------------------------|-------------------------|---------------------------
+  Pkt 1 — lib zewnętrzna    | nlohmann/json           | export_json, config rates
+  Pkt 2 — Boost +0,5        | Program_options         | main CLI --help
+                            | Multiprecision          | Money / VAT / FIFO kwoty
+                            | (opc.) PFR              | debug dump (INNY kod!)
+  Pkt 2 — testy +0,5        | GoogleTest              | tests/*.cpp
+  Zakaz                     | nie liczyć GTest jako lib z pkt 1
+                            | nie liczyć tego samego pliku jednocześnie
+                              jako „Boost” i „lib zewnętrzna”
+
+
+8. AI POLICY (do README — obowiązkowe przyznanie)
+--------------------------------------------------------------------------------
+Wzór treści (dostosujesz przy commitcie):
+
+  ## AI policy
+  W projekcie wolno korzystać z narzędzi AI (np. Cursor, ChatGPT) przy
+  pisaniu i refaktorze kodu oraz dokumentacji.
+  Autor odpowiada za poprawność merytoryczną (szczególnie naliczeń
+  podatkowych/płacowych — traktować jako DEMO/TEST, nie poradę prawną).
+  Fragmenty wygenerowane lub mocno wspierane przez AI są przeglądane
+  i rozumiane przez autora przed scaleniem do main.
+  (Inspiracja: https://github.com/lexbor/lexbor#ai-policy)
+
+W kodzie: komentarz pliku / CONTRIBUTING nie jest wymagany przez prowadzącego,
+ale README MUSI to mieć.
+
+
+9. TOR B — PRODUKT PO ALFIE (z wymagania.txt, bez udawania że to 14 h)
+--------------------------------------------------------------------------------
+Po oddaniu alfy kontynuacja według E0–E20 z wymagania.txt, z korektą:
+
+  Faza B0  Decyzja techniczna: czy silniki C++ zostają (FFI/WASM/API),
+           czy port do TypeScript w Next.js. Rekomendacja planu:
+           najpierw PORT TS reguł alfy do Next (szybszy TOR web),
+           C++ alfa zostaje jako „referencyjna implementacja naliczeń”
+           i regressor (te same fixtures JSON → porównanie wyników).
+
+  Faza B1  E0–E2 wymagania: tenancy, landing, kartoteka (web)
+  Faza B2  E3–E7: OCR, KSeF, bank pliki, księgi web, JPK_V7
+  Faza B3  E8–E12: CIT/E-CIT, ST, magazyn UI, JPK na żądanie
+  Faza B4  E13–E15: kadry pełne, freelancer, panel księgowego, PWA
+  Faza B5  E16–E20: finanse, inwestycje, integracje, LLM, D5 prawne
+
+Każda faza B: osobny plan sprintu; nie mieszać z prezentacją zaliczeniową.
+
+
+10. RYZYKA PLANU REALIZACJI (kurs)
+--------------------------------------------------------------------------------
+  PR1. Scope creep SaaS w 14 h → trzymać sekcję 2 (poza alfą = TOR B).
+  PR2. Boost.Program_options wymaga linkowania → CMake + BOOST_ROOT jak na labach.
+  PR3. Kwoty float → ZAKAZ double dla pieniędzy; Multiprecision lub integer grosze.
+  PR4. Windows konsola a polskie znaki → komunikaty CLI ASCII/UTF-8 świadomie;
+      dokumentacja PL w Markdown OK.
+  PR5. „Lib z pkt 1” mylona z GTest → tabela sekcji 7 w README.
+  PR6. Prezentacja bez --help/README → automatyczny fail miękki w oczach prowadzącego.
+  PR7. Zespół bez zgody → nie wolno; domyślnie solo.
+
+
+11. KRYTERIA AKCEPTACJI PLANU (zanim napiszemy pierwszą linijkę alfy)
+--------------------------------------------------------------------------------
+  [ ] Akceptujesz wycinek ALFY (sekcja 2) jako to, co idzie na ocenę.
+  [ ] Akceptujesz nlohmann/json + Boost (PO + Multiprecision) + GTest.
+  [ ] Akceptujesz czwórkę zagadnień Z1–Z4.
+  [ ] Akceptujesz harmonogram H1–H7.
+  [ ] Akceptujesz, że landing/KSeF/ Neon NIE są w alfie 14 h (TOR B).
+  [ ] Solo vs zespół — decyzja (domyślnie solo).
+
+Po Twoim „ok, start alfy” → zakładamy repo ksiegowosc-alfa i zaczynamy H1.
+
+
+12. CHECKLISTA PREZENTACJI (ostatnie zajęcia)
+--------------------------------------------------------------------------------
+  1. Co to jest (1 min): silnik księgowy sp. z o.o., alfa CLI.
+  2. Demo --help + scenariusz 1–7 (3–4 min).
+  3. Pokaż nlohmann w eksporcie (lib pkt 1).
+  4. Pokaż Boost (help + Money multiprecision) — inny kod.
+  5. Pokaż ctest zielone.
+  6. Wskaż w kodzie Z1–Z4 (po 20–30 s każde).
+  7. README + AI policy + link do publicznego repo.
+  8. Zdanie: pełny produkt web jest w wymagania.txt / TOR B — alfa to rdzeń.
+
+
+================================================================================
+KONIEC PLANU REALIZACJI REV 1 — CZEKAM NA AKCEPTACJĘ PRZED KODEM
+================================================================================
