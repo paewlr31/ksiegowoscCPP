@@ -1,10 +1,10 @@
 # Biuro & Księgi
 
-Aplikacja webowa: **landing biura rachunkowego** + **darmowy system księgowy / magazyn** dla spółek z o.o.
+Aplikacja webowa: **landing biura rachunkowego** + **pełny system księgowy / magazyn** dla spółek z o.o.
 
-Pełna instrukcja krok po kroku: **[DOKUMENTACJA.md](./DOKUMENTACJA.md)**  
-Specyfikacja: **[wymagania.txt](./wymagania.txt)**  
-Plan kursu C++ (osobny tor): **[plan-realizacji.txt](./plan-realizacji.txt)**
+- Instrukcja „dla debila”: **[DOKUMENTACJA.md](./DOKUMENTACJA.md)**
+- Specyfikacja: **[wymagania.txt](./wymagania.txt)**
+- Plan kursu C++ (osobny tor): **[plan-realizacji.txt](./plan-realizacji.txt)**
 
 ## Szybki start
 
@@ -17,22 +17,14 @@ npm run dev
 
 Otwórz http://localhost:3000
 
-**Admin bootstrap:** `admin@ksiegowosc.local` / `Admin123!`  
-(albo `ADMIN_EMAIL` / `ADMIN_PASSWORD` w env)
+**Admin bootstrap:** `admin@ksiegowosc.local` / `Admin123!`
 
-## Co działa teraz
+## Moduły (E2E)
 
-- Landing, cennik, kalkulator, kontakt (leady), blog
-- Rejestracja spółki → automatyczny **prezes**
-- Role: admin / prezes / księgowy / magazynier / freelancer
-- Zaproszenia do zespołu, parowanie po Public ID
-- Faktury, koszty, VAT/JPK/KSeF (po zalogowaniu, per spółka)
-- Magazyn MVP: produkty, PZ/WZ, **FIFO**
-- UI: białe tło, niebieskie przyciski, czarny tekst
+Auth/role · Landing/cennik/kalkulator/leady · Faktury/KSeF · Koszty · Księgi/obrotówka · Rozrachunki · Kontrahenci/AML · OCR · Bank MT940 · Kasa · Środki trwałe/amortyzacja · Magazyn PZ/WZ/RW/MM FIFO · Kadry macierz UoP/UZ/UoD · VAT/JPK · CIT + E-CIT/WHT/OSS · Dywidendy · Finansowanie · Inwestycje · Sprawozdania · Raport inwestorski · Kalendarz obowiązków · Freelancer · Panel księgowego · PWA
+
+Dane: Neon **lub** lokalne `.data/` (moduły + magazyn działają offline-DB).
 
 ## AI policy
 
-Wolno używać AI przy kodzie i dokumentacji. Autor odpowiada za poprawność.
-Naliczenia podatkowe traktuj jako DEMO — przed produkcją weryfikacja prawna.
-
-Inspiracja: https://github.com/lexbor/lexbor#ai-policy
+Wolno używać AI. Autor odpowiada za poprawność. Naliczenia podatkowe = DEMO do weryfikacji prawnej.

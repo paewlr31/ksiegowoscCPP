@@ -27,14 +27,34 @@ function linkiDla(uprawnienia: string[] = [], platformRole?: string) {
   out.push({ href: "/panel", etykieta: "Pulpit" });
   if (ma("company.settings")) out.push({ href: "/panel/firma", etykieta: "Dane spółki" });
   if (ma("invoices.read")) out.push({ href: "/faktury", etykieta: "Faktury" });
-  if (ma("invoices.write")) out.push({ href: "/faktury/nowa", etykieta: "Wystaw fakturę" });
-  if (ma("ledger.read")) out.push({ href: "/koszty", etykieta: "Koszty" });
+  if (ma("ledger.read")) {
+    out.push({ href: "/koszty", etykieta: "Koszty" });
+    out.push({ href: "/ksiegi", etykieta: "Księgi" });
+    out.push({ href: "/rozrachunki", etykieta: "Rozrachunki" });
+    out.push({ href: "/kontrahenci", etykieta: "Kontrahenci/AML" });
+    out.push({ href: "/bank", etykieta: "Bank" });
+    out.push({ href: "/kasa", etykieta: "Kasa" });
+    out.push({ href: "/ocr", etykieta: "OCR" });
+    out.push({ href: "/srodki-trwale", etykieta: "Środki trwałe" });
+    out.push({ href: "/finansowanie", etykieta: "Finansowanie" });
+    out.push({ href: "/inwestycje", etykieta: "Inwestycje" });
+    out.push({ href: "/sprawozdania", etykieta: "Sprawozdania" });
+    out.push({ href: "/raport", etykieta: "Raport" });
+    out.push({ href: "/kalendarz", etykieta: "Kalendarz" });
+  }
   if (ma("vat.jpk")) out.push({ href: "/vat", etykieta: "VAT i JPK" });
-  if (ma("cit")) out.push({ href: "/cit", etykieta: "CIT" });
+  if (ma("cit")) {
+    out.push({ href: "/cit", etykieta: "CIT" });
+    out.push({ href: "/podatki", etykieta: "E-CIT/WHT/OSS" });
+    out.push({ href: "/dywidendy", etykieta: "Dywidendy" });
+  }
+  if (ma("payroll")) out.push({ href: "/kadry", etykieta: "Kadry/płace" });
   if (ma("warehouse.read")) out.push({ href: "/magazyn", etykieta: "Magazyn" });
+  if (ma("freelancer.self") || ma("invoices.write")) out.push({ href: "/freelancer", etykieta: "Freelancer" });
+  if (ma("accountant.panel")) out.push({ href: "/ksiegowy", etykieta: "Panel księgowego" });
   if (ma("company.invite") || ma("platform.admin")) out.push({ href: "/panel/zespol", etykieta: "Zespół / role" });
   if (ma("platform.admin")) out.push({ href: "/panel/admin", etykieta: "Admin platformy" });
-  out.push({ href: "/obowiazki", etykieta: "Obowiązki" });
+  out.push({ href: "/obowiazki", etykieta: "Obowiązki MF" });
   out.push({ href: "/klucze", etykieta: "Klucze / bramki" });
   out.push({ href: "/pomoc", etykieta: "Pomoc" });
   return out;

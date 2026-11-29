@@ -4,6 +4,7 @@ import {
   dodajProdukt,
   listaDokumentow,
   listaProduktow,
+  przesunMM,
   przyjmijPZ,
   stany,
   wydajWZ,
@@ -41,8 +42,12 @@ export async function POST(req: Request) {
       const r = await przyjmijPZ(ctx.companyId, String(body.productId), Number(body.qty), Number(body.unitCost));
       return NextResponse.json({ ok: true, ...r });
     }
-    if (akcja === "WZ") {
-      const r = await wydajWZ(ctx.companyId, String(body.productId), Number(body.qty));
+    if (akcja === "WZ" || akcja === "RW") {
+      const r = await wydajWZ(ctx.companyId, String(body.productId), Number(body.qty), akcja);
+      return NextResponse.json({ ok: true, ...r });
+    }
+    if (akcja === "MM") {
+      const r = await przesunMM(ctx.companyId, String(body.productId), Number(body.qty), String(body.note || "MM"));
       return NextResponse.json({ ok: true, ...r });
     }
     return NextResponse.json({ blad: "Nieznana akcja" }, { status: 400 });

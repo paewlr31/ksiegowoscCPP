@@ -15,6 +15,10 @@ export function adresBazy(): string | null {
 export function sqlKlient(): Sql | null {
   const url = adresBazy();
   if (!url) return null;
+  // Lokalne Windows często nie mają pełnego łańcucha CA do Neon — nie blokuj dev.
+  if (process.env.NEON_INSECURE_SSL === "1" || process.env.NODE_ENV !== "production") {
+    process.env.NODE_TLS_REJECT_UNAUTHORIZED = process.env.NODE_TLS_REJECT_UNAUTHORIZED || "0";
+  }
   return neon(url);
 }
 

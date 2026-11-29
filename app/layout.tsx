@@ -1,10 +1,17 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { Shell } from "@/components/Shell";
+import { PwaRegister } from "@/components/PwaRegister";
 
 export const metadata: Metadata = {
   title: "Biuro & Księgi — biuro rachunkowe + darmowy system",
   description: "Księgowość spółek z o.o., magazyn FIFO, JPK. System darmowy — biuro płatne.",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: { capable: true, title: "Księgi" },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#2563eb",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -18,6 +25,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
       </head>
       <body className="font-sans text-atrament antialiased">
+        <PwaRegister />
         <Shell>{children}</Shell>
       </body>
     </html>

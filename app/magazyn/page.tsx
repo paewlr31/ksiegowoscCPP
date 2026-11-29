@@ -66,7 +66,7 @@ export default function MagazynPage() {
       </section>
 
       <section className="rounded-2xl border border-linia p-5">
-        <h2 className="font-medium">PZ / WZ</h2>
+        <h2 className="font-medium">PZ / WZ / RW / MM</h2>
         <div className="mt-3 flex flex-wrap items-end gap-2">
           <label className="pole">
             Produkt
@@ -91,6 +91,12 @@ export default function MagazynPage() {
           </button>
           <button type="button" className="rounded-lg border border-las px-4 py-2 text-las" onClick={() => akcja({ akcja: "WZ", productId, qty })}>
             WZ (FIFO)
+          </button>
+          <button type="button" className="rounded-lg border border-linia px-4 py-2" onClick={() => akcja({ akcja: "RW", productId, qty })}>
+            RW
+          </button>
+          <button type="button" className="rounded-lg border border-linia px-4 py-2" onClick={() => akcja({ akcja: "MM", productId, qty, note: "Przesunięcie" })}>
+            MM
           </button>
         </div>
         {blad && <p className="mt-3 text-sm text-burak">{blad}</p>}
