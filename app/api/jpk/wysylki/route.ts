@@ -1,3 +1,4 @@
+import { wymagajKontekstu } from "@/lib/api-guard";
 import { NextResponse } from "next/server";
 import { wczytajBaze, zapiszWysylke } from "@/lib/magazyn";
 import { czytajUpo } from "@/lib/upo";
@@ -7,7 +8,10 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    const baza = await wczytajBaze();
+    const ctx = await wymagajKontekstu("vat.jpk");
+    if (!ctx.ok) return ctx.response;
+    const companyId = ctx.companyId;
+    const baza = await wczytajBaze(companyId);
     return NextResponse.json(baza.wysylki);
   } catch (blad) {
     const tekst = blad instanceof Error ? blad.message : "Nie wczytano wysyłek.";
@@ -17,6 +21,9 @@ export async function GET() {
 
 export async function POST(zadanie: Request) {
   try {
+    const ctx = await wymagajKontekstu("vat.jpk");
+    if (!ctx.ok) return ctx.response;
+    const companyId = ctx.companyId;
     const cialo = await zadanie.json() as { upo?: string };
     const upo = cialo.upo ?? "";
     const potwierdzenie = czytajUpo(upo);

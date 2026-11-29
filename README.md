@@ -1,60 +1,38 @@
-# Księgowość
+# Biuro & Księgi
 
-Aplikacja jednej spółki: dane firmy, faktury, szacunek VAT i CIT, plik JPK_V7M, testowa wysyłka do KSeF.
+Aplikacja webowa: **landing biura rachunkowego** + **darmowy system księgowy / magazyn** dla spółek z o.o.
 
-Baza to Neon (darmowy Postgres). Na komputerze, bez `DATABASE_URL`, dane lecą do `.data/baza.json`.
+Pełna instrukcja krok po kroku: **[DOKUMENTACJA.md](./DOKUMENTACJA.md)**  
+Specyfikacja: **[wymagania.txt](./wymagania.txt)**  
+Plan kursu C++ (osobny tor): **[plan-realizacji.txt](./plan-realizacji.txt)**
 
-## GitHub
+## Szybki start
 
-Ten folder sam z siebie nie jest repozytorium. Podłącz go do istniejącego repozytorium i wypchnij poprawkę.
-
-```powershell
-cd C:\Users\pryce\Desktop\studia\CPP
-git init
-git branch -M main
-git add ksiegowosc
-git status
-git commit -m "Przenies baze z Supabase na Neon"
-git remote add origin https://github.com/TWOJ-LOGIN/TWOJE-REPO.git
-git pull origin main --rebase
-git push -u origin main
-```
-
-Jeśli `remote add` powie, że origin już jest, pomiń tę linijkę. Jeśli pull krzyczy, że historie się rozjechały, a na GitHubie jest starsza kopia tego samego programu, użyj `git push -u origin main`.
-
-Nie commituj `.env.local` ani `.data`. Są w `.gitignore`.
-
-## Neon
-
-1. Załóż konto na https://neon.tech (logowanie przez GitHub wystarczy).
-2. New Project. Nazwa dowolna, region Europa (np. Frankfurt), Postgres.
-3. Wejdź w SQL Editor i wklej całość pliku `db/schema.sql`. Uruchom.
-4. Na stronie projektu kliknij Connect. Wybierz connection string **Pooled**. Host ma w nazwie `pooler`.
-5. W katalogu `ksiegowosc` zrób plik `.env.local`:
-
-```
-DATABASE_URL=postgresql://...pooler...neon.tech/neondb?sslmode=require
-```
-
-Hasło jest w tym linku. Nie wklejaj go na czat ani do GitHuba.
-
-## Vercel
-
-1. Import projektu z GitHuba. Root Directory: `ksiegowosc`. Framework: Next.js.
-2. Environment Variables, tylko to, co jest potrzebne:
-   - `DATABASE_URL` — ten sam pooled link z Neon.
-   - `KSEF_TOKEN` — opcjonalnie. Jak puste, program bierze token testowy z `klucze.hpp`, który jedzie razem z kodem.
-   - `KSEF_API` — opcjonalnie. Domyślnie jest test: `https://api-test.ksef.mf.gov.pl/api/v2`.
-3. Deploy.
-
-Kluczy Supabase już nie dodajesz. Zakładka „Klucze i bramki” pokazuje token KSeF, więc strony nie zostawiaj publicznej.
-
-## Lokalnie
-
-```powershell
-cd C:\Users\pryce\Desktop\studia\CPP\ksiegowosc
+```bash
 npm install
+cp .env.example .env.local
+# wklej DATABASE_URL z Neon + AUTH_SECRET
 npm run dev
 ```
 
-Potem http://localhost:3000. W nagłówku ma być napis Neon, nie „plik lokalny”.
+Otwórz http://localhost:3000
+
+**Admin bootstrap:** `admin@ksiegowosc.local` / `Admin123!`  
+(albo `ADMIN_EMAIL` / `ADMIN_PASSWORD` w env)
+
+## Co działa teraz
+
+- Landing, cennik, kalkulator, kontakt (leady), blog
+- Rejestracja spółki → automatyczny **prezes**
+- Role: admin / prezes / księgowy / magazynier / freelancer
+- Zaproszenia do zespołu, parowanie po Public ID
+- Faktury, koszty, VAT/JPK/KSeF (po zalogowaniu, per spółka)
+- Magazyn MVP: produkty, PZ/WZ, **FIFO**
+- UI: białe tło, niebieskie przyciski, czarny tekst
+
+## AI policy
+
+Wolno używać AI przy kodzie i dokumentacji. Autor odpowiada za poprawność.
+Naliczenia podatkowe traktuj jako DEMO — przed produkcją weryfikacja prawna.
+
+Inspiracja: https://github.com/lexbor/lexbor#ai-policy

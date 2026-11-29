@@ -7,9 +7,8 @@
 }
 
 body {
-  background:
-    radial-gradient(1200px 500px at 100% -10%, rgba(20, 92, 69, 0.08), transparent 50%),
-    theme("colors.papier");
+  background: #ffffff;
+  color: #0f172a;
 }
 
 input, select, textarea {
@@ -18,16 +17,20 @@ input, select, textarea {
 
 input:focus, select:focus, textarea:focus {
   border-color: theme("colors.las");
-  box-shadow: 0 0 0 3px rgba(20, 92, 69, 0.15);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18);
 }
 
 label.pole {
   @apply block text-xs font-medium uppercase tracking-wide text-mosiadz;
 }
 
+button:focus-visible, a:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
 @media print {
   header, nav, .no-print { display: none !important; }
   body { background: white !important; }
   main { max-width: none !important; padding: 0 !important; }
-  article { border: none !important; box-shadow: none !important; }
 }

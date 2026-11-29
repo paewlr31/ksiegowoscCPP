@@ -3,6 +3,7 @@ import { usunFakture, wczytajBaze, zapiszFakture, zapiszFirme } from "@/lib/maga
 import { fakturaZVat, sumaPozycji, terminPlatnosci } from "@/lib/podatki";
 import type { Faktura, Nabywca, Pozycja, TypFaktury } from "@/lib/typy";
 import { bledyNabywcy, bledyPozycji, pierwszyBlad } from "@/lib/walidacja";
+import { wymagajKontekstu } from "@/lib/api-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -10,8 +11,10 @@ type Kontekst = { params: Promise<{ id: string }> };
 
 export async function PUT(zadanie: Request, kontekst: Kontekst) {
   try {
+    const ctx = await wymagajKontekstu("invoices.write");
+    if (!ctx.ok) return ctx.response;
     const { id } = await kontekst.params;
-    const baza = await wczytajBaze();
+    const baza = await wczytajBaze(ctx.companyId);
     const byla = baza.faktury.find((f) => f.id === id);
     if (!byla) return NextResponse.json({ blad: "Nie ma takiej faktury." }, { status: 404 });
     if (byla.ksefNumer) {
@@ -30,7 +33,7 @@ export async function PUT(zadanie: Request, kontekst: Kontekst) {
     const pozostale = baza.faktury.filter((f) => f.id !== id);
     const nettoTej = sumaPozycji(pozycje, false).netto;
     const zVat = fakturaZVat(baza.firma, pozostale, dataWystawienia, nettoTej, typ);
-    if (zVat && !baza.firma.platnikVat) await zapiszFirme({ ...baza.firma, platnikVat: true });
+    if (zVat && !baza.firma.platnikVat) await zapiszFirme({ ...baza.firma, platnikVat: true }, ctx.companyId);
     const faktura: Faktura = {
       ...byla,
       typ,
@@ -48,7 +51,7 @@ export async function PUT(zadanie: Request, kontekst: Kontekst) {
       ksefNumer: "",
       ksefStatus: "",
     };
-    await zapiszFakture(faktura);
+    await zapiszFakture(faktura, ctx.companyId);
     return NextResponse.json(faktura);
   } catch (blad) {
     const komunikat = blad instanceof Error ? blad.message : "Błąd zapisu";
@@ -58,8 +61,10 @@ export async function PUT(zadanie: Request, kontekst: Kontekst) {
 
 export async function DELETE(_zadanie: Request, kontekst: Kontekst) {
   try {
+    const ctx = await wymagajKontekstu("invoices.write");
+    if (!ctx.ok) return ctx.response;
     const { id } = await kontekst.params;
-    const baza = await wczytajBaze();
+    const baza = await wczytajBaze(ctx.companyId);
     const faktura = baza.faktury.find((f) => f.id === id);
     if (!faktura) return NextResponse.json({ blad: "Nie ma takiej faktury." }, { status: 404 });
     if (faktura.ksefNumer) {
@@ -69,7 +74,7 @@ export async function DELETE(_zadanie: Request, kontekst: Kontekst) {
     if (powiazana) {
       return NextResponse.json({ blad: `Najpierw usuń fakturę ${powiazana.numer}, bo jest z nią powiązana.` }, { status: 400 });
     }
-    await usunFakture(id);
+    await usunFakture(id, ctx.companyId);
     return NextResponse.json({ ok: true });
   } catch (blad) {
     const komunikat = blad instanceof Error ? blad.message : "Błąd usuwania";

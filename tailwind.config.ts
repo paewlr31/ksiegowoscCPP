@@ -5,21 +5,23 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        papier: "#f3efe6",
-        karta: "#fffdf8",
-        atrament: "#1c1915",
-        linia: "#d8d0c2",
-        las: "#145c45",
-        lasciemny: "#0e3d2e",
-        burak: "#8d2b32",
-        mosiadz: "#8a6232",
+        papier: "#ffffff",
+        karta: "#f8fbff",
+        atrament: "#0f172a",
+        linia: "#dbe7f5",
+        las: "#2563eb",
+        lasciemny: "#1d4ed8",
+        jasny: "#60a5fa",
+        burak: "#dc2626",
+        mosiadz: "#64748b",
+        // legacy aliases
       },
       fontFamily: {
-        serif: ["Fraunces", "Georgia", "serif"],
-        sans: ["Outfit", "Segoe UI", "sans-serif"],
+        serif: ["Source Serif 4", "Georgia", "serif"],
+        sans: ["DM Sans", "Segoe UI", "sans-serif"],
       },
       boxShadow: {
-        kartka: "0 18px 50px rgba(60, 42, 20, 0.08)",
+        kartka: "0 12px 40px rgba(37, 99, 235, 0.08)",
       },
     },
   },

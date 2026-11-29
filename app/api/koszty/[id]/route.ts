@@ -1,3 +1,4 @@
+import { wymagajKontekstu } from "@/lib/api-guard";
 import { NextResponse } from "next/server";
 import { usunKoszt, wczytajBaze, zapiszKoszt } from "@/lib/magazyn";
 import { policzKoszt } from "@/lib/podatki";
@@ -8,6 +9,9 @@ export const dynamic = "force-dynamic";
 
 export async function PUT(zadanie: Request, kontekst: { params: Promise<{ id: string }> }) {
   try {
+    const ctx = await wymagajKontekstu("ledger.write");
+    if (!ctx.ok) return ctx.response;
+    const companyId = ctx.companyId;
     const { id } = await kontekst.params;
     const cialo = (await zadanie.json()) as Partial<Koszt>;
     const rodzaj = cialo.rodzaj as RodzajKosztu;
@@ -30,7 +34,7 @@ export async function PUT(zadanie: Request, kontekst: { params: Promise<{ id: st
       vatNaFakturze,
     });
     if (pierwszyBlad(znalezione)) return NextResponse.json({ blad: pierwszyBlad(znalezione) }, { status: 400 });
-    const baza = await wczytajBaze();
+    const baza = await wczytajBaze(companyId);
     const byl = baza.koszty.find((k) => k.id === id);
     if (!byl) return NextResponse.json({ blad: "Nie ma takiego kosztu." }, { status: 404 });
     const kwoty = policzKoszt(rodzaj, netto, vatNaFakturze, baza.firma.platnikVat);
@@ -50,7 +54,7 @@ export async function PUT(zadanie: Request, kontekst: { params: Promise<{ id: st
       vatNaFakturze,
       ...kwoty,
     };
-    await zapiszKoszt(koszt);
+    await zapiszKoszt(koszt, companyId);
     return NextResponse.json(koszt);
   } catch (blad) {
     const komunikat = blad instanceof Error ? blad.message : "Błąd zapisu";
@@ -60,8 +64,11 @@ export async function PUT(zadanie: Request, kontekst: { params: Promise<{ id: st
 
 export async function DELETE(_zadanie: Request, kontekst: { params: Promise<{ id: string }> }) {
   try {
+    const ctx = await wymagajKontekstu("ledger.write");
+    if (!ctx.ok) return ctx.response;
+    const companyId = ctx.companyId;
     const { id } = await kontekst.params;
-    await usunKoszt(id);
+    await usunKoszt(id, companyId);
     return NextResponse.json({ ok: true });
   } catch (blad) {
     const komunikat = blad instanceof Error ? blad.message : "Błąd usuwania";

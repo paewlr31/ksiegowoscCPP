@@ -3,12 +3,15 @@ import { wczytajBaze, zapiszKoszt } from "@/lib/magazyn";
 import { policzKoszt } from "@/lib/podatki";
 import type { Koszt, RodzajKosztu } from "@/lib/typy";
 import { bledyKosztu, pierwszyBlad } from "@/lib/walidacja";
+import { wymagajKontekstu } from "@/lib/api-guard";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    const baza = await wczytajBaze();
+    const ctx = await wymagajKontekstu("ledger.read");
+    if (!ctx.ok) return ctx.response;
+    const baza = await wczytajBaze(ctx.companyId);
     return NextResponse.json(baza.koszty);
   } catch (blad) {
     const komunikat = blad instanceof Error ? blad.message : "Błąd odczytu";
@@ -18,6 +21,8 @@ export async function GET() {
 
 export async function POST(zadanie: Request) {
   try {
+    const ctx = await wymagajKontekstu("ledger.write");
+    if (!ctx.ok) return ctx.response;
     const cialo = (await zadanie.json()) as Partial<Koszt>;
     const rodzaj = cialo.rodzaj as RodzajKosztu;
     if (!["kraj", "ue", "poza_ue"].includes(rodzaj)) {
@@ -39,7 +44,7 @@ export async function POST(zadanie: Request) {
       vatNaFakturze,
     });
     if (pierwszyBlad(znalezione)) return NextResponse.json({ blad: pierwszyBlad(znalezione) }, { status: 400 });
-    const baza = await wczytajBaze();
+    const baza = await wczytajBaze(ctx.companyId);
     const kwoty = policzKoszt(rodzaj, netto, vatNaFakturze, baza.firma.platnikVat);
     const koszt: Koszt = {
       id: crypto.randomUUID(),
@@ -58,7 +63,7 @@ export async function POST(zadanie: Request) {
       ...kwoty,
       utworzono: new Date().toISOString(),
     };
-    await zapiszKoszt(koszt);
+    await zapiszKoszt(koszt, ctx.companyId);
     return NextResponse.json(koszt);
   } catch (blad) {
     const komunikat = blad instanceof Error ? blad.message : "Błąd zapisu";

@@ -1,3 +1,4 @@
+import { wymagajKontekstu } from "@/lib/api-guard";
 import { NextResponse } from "next/server";
 import { wczytajBaze, zapiszWysylke } from "@/lib/magazyn";
 import { jpkV7m } from "@/lib/jpk";
@@ -16,7 +17,10 @@ export async function POST(zadanie: Request) {
   const powod = (cialo?.powod ?? "").trim();
   if (!rok || !miesiac) return NextResponse.json({ blad: "Podaj rok i miesiąc." }, { status: 400 });
   try {
-    const baza = await wczytajBaze();
+    const ctx = await wymagajKontekstu("vat.jpk");
+    if (!ctx.ok) return ctx.response;
+    const companyId = ctx.companyId;
+    const baza = await wczytajBaze(companyId);
     const importUslug = kosztyOkresu(baza.koszty, rok, miesiac).some((k) => k.rodzaj !== "kraj");
     if (!baza.firma.platnikVat && !importUslug) {
       return NextResponse.json({ blad: "W tym miesiącu nie ma JPK. Nie jesteś płatnikiem VAT i nie było importu usług." }, { status: 400 });
@@ -37,7 +41,7 @@ export async function POST(zadanie: Request) {
         opis: wynik.opis,
         upo: wynik.upo,
         utworzono: new Date().toISOString(),
-      });
+      }, companyId);
     }
     return NextResponse.json(wynik);
   } catch (blad) {

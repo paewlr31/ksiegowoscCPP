@@ -1,3 +1,4 @@
+import { wymagajKontekstu } from "@/lib/api-guard";
 import { NextResponse } from "next/server";
 import { wczytajBaze, zapiszWysylke } from "@/lib/magazyn";
 import { pozycjeVatUe, vatUeXml, vatUekXml, type PozycjaVatUe } from "@/lib/vat-ue";
@@ -15,12 +16,15 @@ function zlozone(baza: Awaited<ReturnType<typeof wczytajBaze>>, rok: number, mie
 }
 
 export async function GET(zadanie: Request) {
+  const ctx = await wymagajKontekstu("vat.jpk");
+  if (!ctx.ok) return ctx.response;
+  const companyId = ctx.companyId;
   const url = new URL(zadanie.url);
   const rok = Number(url.searchParams.get("rok"));
   const miesiac = Number(url.searchParams.get("miesiac"));
   const korekta = url.searchParams.get("korekta") === "1";
   if (!rok || !miesiac) return NextResponse.json({ blad: "Podaj rok i miesiąc." }, { status: 400 });
-  const baza = await wczytajBaze();
+  const baza = await wczytajBaze(companyId);
   if (!korekta) {
     const xml = vatUeXml(baza.firma, baza.faktury, rok, miesiac);
     if (!xml) {
@@ -50,24 +54,30 @@ export async function GET(zadanie: Request) {
 }
 
 export async function POST(zadanie: Request) {
-  const cialo = await zadanie.json().catch(() => null) as { rok?: number; miesiac?: number } | null;
+  const ctx = await wymagajKontekstu("vat.jpk");
+  if (!ctx.ok) return ctx.response;
+  const companyId = ctx.companyId;
+  const cialo = (await zadanie.json().catch(() => null)) as { rok?: number; miesiac?: number } | null;
   const rok = Number(cialo?.rok);
   const miesiac = Number(cialo?.miesiac);
   if (!rok || !miesiac) return NextResponse.json({ blad: "Podaj rok i miesiąc." }, { status: 400 });
-  const baza = await wczytajBaze();
+  const baza = await wczytajBaze(companyId);
   const pozycje = pozycjeVatUe(baza.faktury, rok, miesiac);
   if (!pozycje.length) return NextResponse.json({ blad: "Nie ma pozycji do zapamiętania." }, { status: 400 });
   if (zlozone(baza, rok, miesiac)) return NextResponse.json({ opis: "Ten miesiąc jest już zapamiętany jako złożony. Dalsza zmiana idzie korektą VAT-UEK." });
-  await zapiszWysylke({
-    id: `VATUE-${rok}-${miesiac}`,
-    rok,
-    miesiac,
-    cel: 1,
-    numerReferencyjny: `VATUE-${rok}-${miesiac}`,
-    kod: 0,
-    opis: "VAT-UE",
-    upo: JSON.stringify(pozycje),
-    utworzono: new Date().toISOString(),
-  });
+  await zapiszWysylke(
+    {
+      id: `VATUE-${rok}-${miesiac}`,
+      rok,
+      miesiac,
+      cel: 1,
+      numerReferencyjny: `VATUE-${rok}-${miesiac}`,
+      kod: 0,
+      opis: "VAT-UE",
+      upo: JSON.stringify(pozycje),
+      utworzono: new Date().toISOString(),
+    },
+    companyId,
+  );
   return NextResponse.json({ opis: "Zapamiętane. Jak poprawisz fakturę, pobierz VAT-UEK." });
 }

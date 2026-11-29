@@ -3,12 +3,15 @@ import { wczytajBaze, zapiszFakture, zapiszFirme } from "@/lib/magazyn";
 import { fakturaZVat, nastepnyNumer, sumaPozycji, terminPlatnosci } from "@/lib/podatki";
 import { pustyNabywca, type Faktura, type Pozycja, type TypFaktury } from "@/lib/typy";
 import { bledyNabywcy, bledyPozycji, pierwszyBlad } from "@/lib/walidacja";
+import { wymagajKontekstu } from "@/lib/api-guard";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    const baza = await wczytajBaze();
+    const ctx = await wymagajKontekstu("invoices.read");
+    if (!ctx.ok) return ctx.response;
+    const baza = await wczytajBaze(ctx.companyId);
     return NextResponse.json(baza.faktury);
   } catch (blad) {
     const komunikat = blad instanceof Error ? blad.message : "Błąd odczytu";
@@ -18,10 +21,12 @@ export async function GET() {
 
 export async function POST(zadanie: Request) {
   try {
+    const ctx = await wymagajKontekstu("invoices.write");
+    if (!ctx.ok) return ctx.response;
     const cialo = (await zadanie.json()) as Omit<Faktura, "id" | "numer" | "netto" | "vat" | "brutto" | "utworzono" | "ksefNumer" | "ksefStatus" | "terminPlatnosci"> & {
       numer?: string;
     };
-    const baza = await wczytajBaze();
+    const baza = await wczytajBaze(ctx.companyId);
     const typ = cialo.typ as TypFaktury;
     if (typ === "korekta" && !cialo.koryguje) {
       return NextResponse.json({ blad: "Korekta musi wskazywać fakturę, którą poprawia." }, { status: 400 });
@@ -31,7 +36,7 @@ export async function POST(zadanie: Request) {
     if (pierwszyBlad(znalezione)) return NextResponse.json({ blad: pierwszyBlad(znalezione) }, { status: 400 });
     const nettoTej = sumaPozycji(pozycje, false).netto;
     const zVat = fakturaZVat(baza.firma, baza.faktury, cialo.dataWystawienia, nettoTej, typ);
-    if (zVat && !baza.firma.platnikVat) await zapiszFirme({ ...baza.firma, platnikVat: true });
+    if (zVat && !baza.firma.platnikVat) await zapiszFirme({ ...baza.firma, platnikVat: true }, ctx.companyId);
     const kwoty = sumaPozycji(pozycje, zVat);
     const faktura: Faktura = {
       id: crypto.randomUUID(),
@@ -52,7 +57,7 @@ export async function POST(zadanie: Request) {
       ksefStatus: "",
       utworzono: new Date().toISOString(),
     };
-    await zapiszFakture(faktura);
+    await zapiszFakture(faktura, ctx.companyId);
     return NextResponse.json(faktura);
   } catch (blad) {
     const komunikat = blad instanceof Error ? blad.message : "Błąd zapisu";

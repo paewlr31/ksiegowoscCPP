@@ -1,147 +1,100 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import type { Faktura, Firma } from "@/lib/typy";
-import { LIMIT_VAT, obrotRoku, pieniadze } from "@/lib/podatki";
-import { bledyFirmy, pierwszyBlad, type Bledy } from "@/lib/walidacja";
+import Link from "next/link";
+import { useState } from "react";
 
-export default function DaneFirmy() {
-  const [firma, setFirma] = useState<Firma | null>(null);
-  const [faktury, setFaktury] = useState<Faktura[]>([]);
-  const [zapis, setZapis] = useState("");
-  const [blad, setBlad] = useState("");
-  const [bledy, setBledy] = useState<Bledy>({});
+const OPINIE = [
+  { kto: "Anna, prezes sp. z o.o.", tekst: "Wrzucam faktury i wyciągi — resztą zajmuje się księgowa. Wreszcie mam spokój." },
+  { kto: "Marek, e-commerce", tekst: "Magazyn FIFO + księgi w jednym miejscu. Kontrola nie przychodzi do mieszkania." },
+  { kto: "Ola, freelencerka", tekst: "Proste rozliczenie i jasna prowizja. Dostaję jasne info do PIT." },
+];
 
-  useEffect(() => {
-    Promise.all([fetch("/api/firma").then((r) => r.json()), fetch("/api/faktury").then((r) => r.json())]).then(
-      ([f, lista]) => {
-        setFirma(f);
-        setFaktury(Array.isArray(lista) ? lista : []);
-      },
-    );
-  }, []);
-
-  async function zapisz(e: React.FormEvent) {
-    e.preventDefault();
-    if (!firma) return;
-    setZapis("");
-    setBlad("");
-    const znalezione = bledyFirmy(firma);
-    setBledy(znalezione);
-    if (pierwszyBlad(znalezione)) return;
-    const odpowiedz = await fetch("/api/firma", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(firma),
-    });
-    const dane = await odpowiedz.json();
-    if (!odpowiedz.ok) setBlad(dane.blad || "Nie zapisano.");
-    else setZapis("Zapisane. Te dane wejdą na kolejną fakturę jako sprzedawca.");
-  }
-
-  if (!firma) return <p>Wczytuję dane firmy...</p>;
-
-  function pole<K extends keyof Firma>(klucz: K, etykieta: string, szerokie = false) {
-    return (
-      <label className={`pole ${szerokie ? "sm:col-span-2" : ""}`}>
-        {etykieta}
-        <input
-          className={`mt-1 ${bledy[String(klucz)] ? "border-burak" : ""}`}
-          value={String(firma?.[klucz] ?? "")}
-          onChange={(e) => setFirma({ ...firma!, [klucz]: e.target.value })}
-        />
-        {bledy[String(klucz)] && <span className="mt-1 block text-xs normal-case tracking-normal text-burak">{bledy[String(klucz)]}</span>}
-      </label>
-    );
-  }
-
+export default function Landing() {
+  const [idx, setIdx] = useState(0);
   return (
-    <form onSubmit={zapisz} className="rounded-2xl border border-linia bg-karta p-6 shadow-kartka">
-      <p className="font-serif text-4xl">Dane firmy</p>
-      <p className="mt-1 max-w-2xl text-sm text-atrament/70">
-        To jest sprzedawca na każdej fakturze. Jak założysz spółkę i dostaniesz NIP, wpisujesz go tutaj. Resztę też możesz zmienić.
-      </p>
-      <div className="mt-6 grid gap-4 sm:grid-cols-2">
-        {pole("nazwa", "Nazwa", true)}
-        <label className="pole">
-          Forma
-          <select
-            className="mt-1"
-            value={firma.rodzaj}
-            onChange={(e) => setFirma({ ...firma, rodzaj: e.target.value as Firma["rodzaj"] })}
-          >
-            <option value="nierejestrowana">Działalność nierejestrowana</option>
-            <option value="spolka">Spółka z o.o.</option>
-          </select>
-        </label>
-        {firma.rodzaj === "spolka" && (
-          <label className="pole">
-            CIT
-            <select
-              className="mt-1"
-              value={firma.cit}
-              onChange={(e) => setFirma({ ...firma, cit: e.target.value as Firma["cit"] })}
-            >
-              <option value="mala">Mała spółka, 9%</option>
-              <option value="duza">Duża spółka, 19%</option>
-            </select>
-          </label>
-        )}
-        {pole("ulica", "Ulica", true)}
-        {pole("kod", "Kod")}
-        {pole("miasto", "Miasto")}
-        {pole("email", "E-mail")}
-        {pole("telefon", "Telefon")}
-        <label className="pole">
-          NIP
-          <input className={`mt-1 ${bledy.nip ? "border-burak" : ""}`} value={firma.nip} onChange={(e) => setFirma({ ...firma, nip: e.target.value })} />
-          {bledy.nip && <span className="mt-1 block text-xs normal-case tracking-normal text-burak">{bledy.nip}</span>}
-          <button type="button" className="mt-1 text-xs normal-case tracking-normal text-las underline" onClick={() => setFirma({ ...firma, nip: "1111111111" })}>
-            Wstaw testowy 1111111111
-          </button>
-        </label>
-        {pole("rachunek", "Rachunek bankowy", true)}
-        {pole("kodUrzedu", "Kod urzędu skarbowego do JPK")}
-        {firma.rodzaj === "nierejestrowana" && pole("dataUrodzenia", "Data urodzenia RRRR-MM-DD")}
-        {pole("mikrorachunek", "Mikrorachunek na CIT i VAT", true)}
-      </div>
-      <p className="mt-2 text-xs text-atrament/60">
-        Puste NIP na fakturze pokaże się jako „brak”. Do testu JPK wstaw NIP 1111111111 i kod urzędu 1210 (Kraków-Podgórze). Spółka z o.o. w Krakowie często ma 1207. Data urodzenia jest potrzebna tylko przy działalności nierejestrowanej.
-      </p>
+    <div>
+      <section className="relative overflow-hidden border-b border-linia bg-gradient-to-b from-[#eef5ff] to-white">
+        <div className="mx-auto grid max-w-6xl gap-10 px-4 py-16 md:grid-cols-2 md:items-center">
+          <div>
+            <p className="text-sm font-medium uppercase tracking-wide text-las">Biuro rachunkowe</p>
+            <h1 className="mt-3 font-serif text-4xl leading-tight text-atrament md:text-5xl">Księgowość spółek z o.o. bez chaosu formalności</h1>
+            <p className="mt-4 text-lg text-mosiadz">
+              Główna oferta to nasza obsługa księgowa. System do ksiąg i magazynu jest <strong className="text-atrament">za darmo</strong> — każdy może założyć konto i działać na własną odpowiedzialność.
+            </p>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <Link href="/kontakt" className="rounded-lg bg-las px-5 py-3 text-sm font-medium text-white hover:bg-lasciemny">
+                Zostaw telefon — oddzwonimy
+              </Link>
+              <Link href="/rejestracja" className="rounded-lg border border-las px-5 py-3 text-sm font-medium text-las hover:bg-karta">
+                Załóż darmowe konto
+              </Link>
+            </div>
+            <p className="mt-4 text-sm text-mosiadz">Ogranicz formalności o 90% i zyskaj do 8 h/m-c — gdy prowadzimy Twoją spółkę.</p>
+          </div>
+          <div className="overflow-hidden rounded-2xl border border-linia bg-white shadow-kartka">
+            {/* stock-like placeholder */}
+            <div className="flex h-64 items-end bg-gradient-to-br from-jasny/40 to-las/30 p-6 md:h-80">
+              <p className="rounded-xl bg-white/90 p-4 text-sm text-atrament shadow-sm">
+                KSeF, JPK, ZUS i pełne księgi — biuro zajmuje się papierologią, Ty wgrywasz dokumenty.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
 
-      <div className="mt-6 rounded-xl border border-linia bg-papier p-4 text-sm">
-        <p>Obrót w {new Date().getFullYear()} bez proform: {pieniadze(obrotRoku(faktury, new Date().getFullYear()))} zł z {pieniadze(LIMIT_VAT)} zł.</p>
-        <p className="mt-1 text-atrament/70">Do tego limitu VAT się nie nalicza. Faktura, która go przekroczy, i każda następna dostają 23% same.</p>
-      </div>
+      <section className="mx-auto max-w-6xl px-4 py-14">
+        <h2 className="font-serif text-3xl">Twoje bonusy w pakiecie księgowym</h2>
+        <div className="mt-8 grid gap-6 md:grid-cols-3">
+          {[
+            ["Pomoc w założeniu firmy", "Księgowa przeprowadzi Cię krok po kroku przez spółkę z o.o."],
+            ["Bez stresu o kontrole", "Możesz wskazać adres biura jako miejsce przechowywania dokumentów."],
+            ["Szybki kontakt", "Pisz / dzwoń — nie czekasz tygodniami na maila."],
+          ].map(([t, d]) => (
+            <article key={t} className="rounded-2xl border border-linia bg-karta p-5">
+              <h3 className="font-medium text-atrament">{t}</h3>
+              <p className="mt-2 text-sm text-mosiadz">{d}</p>
+            </article>
+          ))}
+        </div>
+        <p className="mt-8 max-w-3xl text-mosiadz">
+          Ważne zmiany prawa? Damy znać. Informacje o KSeF i obowiązkach są wbudowane w kalendarz obowiązków w aplikacji — a przy płatnej obsłudze pilnuje ich księgowy.
+        </p>
+      </section>
 
-      <label className="mt-4 flex items-start gap-3 rounded-xl border border-linia bg-papier p-4">
-        <input
-          type="checkbox"
-          className="mt-1 w-auto"
-          checked={firma.vatRecznie || obrotRoku(faktury, new Date().getFullYear()) > LIMIT_VAT}
-          disabled={obrotRoku(faktury, new Date().getFullYear()) > LIMIT_VAT}
-          onChange={(e) => setFirma({ ...firma, vatRecznie: e.target.checked })}
-        />
-        <span>
-          <span className="block font-medium normal-case tracking-normal text-atrament">Płatnik VAT wcześniej, bo tak wynika z działalności</span>
-          <span className="mt-1 block text-sm normal-case tracking-normal text-atrament/70">
-            Zaznacz, jeśli 23% ma być od razu, zanim obrót dojdzie do 200 000 zł. Jak limit padnie, ptaszek zostaje sam i nie da się go odznaczyć.
-          </span>
-        </span>
-      </label>
+      <section className="border-y border-linia bg-karta">
+        <div className="mx-auto max-w-6xl px-4 py-14">
+          <h2 className="font-serif text-3xl">Opinie</h2>
+          <div className="mt-6 rounded-2xl border border-linia bg-white p-6 shadow-kartka">
+            <p className="text-lg text-atrament">„{OPINIE[idx].tekst}”</p>
+            <p className="mt-3 text-sm text-mosiadz">— {OPINIE[idx].kto}</p>
+            <div className="mt-4 flex gap-2">
+              {OPINIE.map((_, i) => (
+                <button key={i} type="button" aria-label={`Opinia ${i + 1}`} onClick={() => setIdx(i)} className={`h-2.5 w-2.5 rounded-full ${i === idx ? "bg-las" : "bg-linia"}`} />
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
 
-      <label className="pole mt-4">
-        Podstawa zwolnienia z VAT, drukowana na fakturze gdy nie jesteś płatnikiem
-        <textarea
-          className="mt-1 min-h-28"
-          value={firma.podstawaZwolnienia}
-          onChange={(e) => setFirma({ ...firma, podstawaZwolnienia: e.target.value })}
-        />
-      </label>
-
-      {blad && <p className="mt-4 text-sm text-burak">{blad}</p>}
-      {zapis && <p className="mt-4 text-sm text-las">{zapis}</p>}
-      <button type="submit" className="mt-5 rounded-lg bg-las px-4 py-2 text-white">Zapisz dane</button>
-    </form>
+      <section className="mx-auto max-w-6xl px-4 py-14">
+        <h2 className="font-serif text-3xl">Darmowy system vs biuro</h2>
+        <div className="mt-6 grid gap-6 md:grid-cols-2">
+          <div className="rounded-2xl border border-linia p-6">
+            <h3 className="text-lg font-medium">Darmowa aplikacja</h3>
+            <p className="mt-2 text-sm text-mosiadz">Faktury, koszty, VAT/JPK (generowanie), magazyn FIFO, role w spółce. Wysyłka urzędowa tylko po podpięciu Twoich credentials i świadomym „Wyślij”.</p>
+            <Link href="/rejestracja" className="mt-4 inline-block text-sm font-medium text-las underline">
+              Załóż konto spółki
+            </Link>
+          </div>
+          <div className="rounded-2xl border border-las bg-[#eff6ff] p-6">
+            <h3 className="text-lg font-medium">Płatne biuro rachunkowe</h3>
+            <p className="mt-2 text-sm text-mosiadz">Pakiety od 249 zł netto. Ty wgrywasz faktury i wyciągi — my prowadzimy księgi. Zostaw telefon, oddzwonimy.</p>
+            <Link href="/cennik" className="mt-4 inline-block rounded-lg bg-las px-4 py-2 text-sm text-white">
+              Zobacz cennik
+            </Link>
+          </div>
+        </div>
+      </section>
+    </div>
   );
 }

@@ -1,3 +1,4 @@
+import { wymagajKontekstu } from "@/lib/api-guard";
 import { NextResponse } from "next/server";
 import { wczytajBaze } from "@/lib/magazyn";
 import { jpkV7m } from "@/lib/jpk";
@@ -6,11 +7,14 @@ import { kosztyOkresu } from "@/lib/podatki";
 export const dynamic = "force-dynamic";
 
 export async function GET(zadanie: Request) {
+  const ctx = await wymagajKontekstu("vat.jpk");
+  if (!ctx.ok) return ctx.response;
+  const companyId = ctx.companyId;
   const url = new URL(zadanie.url);
   const rok = Number(url.searchParams.get("rok"));
   const miesiac = Number(url.searchParams.get("miesiac"));
   if (!rok || !miesiac) return NextResponse.json({ blad: "Podaj rok i miesiąc." }, { status: 400 });
-  const baza = await wczytajBaze();
+  const baza = await wczytajBaze(companyId);
   const importUslug = kosztyOkresu(baza.koszty, rok, miesiac).some((k) => k.rodzaj !== "kraj");
   if (!baza.firma.platnikVat && !importUslug) {
     return NextResponse.json({ blad: "W tym miesiącu nie ma JPK. Nie jesteś płatnikiem VAT i nie było importu usług." }, { status: 400 });

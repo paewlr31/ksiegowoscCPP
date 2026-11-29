@@ -1,3 +1,4 @@
+import { wymagajKontekstu } from "@/lib/api-guard";
 import { NextResponse } from "next/server";
 import { wczytajBaze, zapiszKoszt } from "@/lib/magazyn";
 import { policzKoszt } from "@/lib/podatki";
@@ -23,8 +24,11 @@ export async function POST(zadanie: Request) {
   const miesiac = Number(cialo?.miesiac);
   if (!rok || !miesiac) return NextResponse.json({ blad: "Podaj rok i miesiąc." }, { status: 400 });
   try {
+    const ctx = await wymagajKontekstu("ledger.write");
+    if (!ctx.ok) return ctx.response;
+    const companyId = ctx.companyId;
     if (cialo?.faktura?.ksefNumber) {
-      const baza = await wczytajBaze();
+      const baza = await wczytajBaze(companyId);
       const faktura = cialo.faktura;
       const numerKsef = faktura.ksefNumber ?? "";
       if (baza.koszty.some((k) => k.ksefZakupu === numerKsef)) {
@@ -52,7 +56,7 @@ export async function POST(zadanie: Request) {
         ...kwoty,
         utworzono: new Date().toISOString(),
       };
-      await zapiszKoszt(koszt);
+      await zapiszKoszt(koszt, companyId);
       return NextResponse.json({ opis: `Dodano ${koszt.numer}.`, dodane: 1 });
     }
     const sesja = await zalogujKsef();
@@ -76,7 +80,7 @@ export async function POST(zadanie: Request) {
       return NextResponse.json({ blad: opis }, { status: 502 });
     }
     const faktury: Metadane[] = dane.invoices ?? dane.invoiceHeaderList ?? [];
-    const baza = await wczytajBaze();
+    const baza = await wczytajBaze(companyId);
     const lista = faktury
       .filter((faktura) => faktura.ksefNumber && !baza.koszty.some((k) => k.ksefZakupu === faktura.ksefNumber))
       .map((faktura) => ({
