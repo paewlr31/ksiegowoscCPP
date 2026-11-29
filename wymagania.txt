@@ -1,895 +1,807 @@
 ================================================================================
-WYMAGANIA SYSTEMU — BIURO RACHUNKOWE + SYSTEM KSIĘGOWY (SP. Z O.O.) + MAGAZYN
-Wersja uporządkowana na podstawie plan.docx / plan2.docx + uzupełnień produktowych
-Status: SPECYFIKACJA DO AKCEPTACJI — BEZ IMPLEMENTACJI DO MOMENTU ZGODY
-Istniejący kod: studia/CPP/ksiegowosc (Next.js + Neon) — wymaga refactoringu multi-tenant
-Stack docelowy: GitHub + Neon (PostgreSQL) + Resend + Vercel
+WYMAGANIA SYSTEMU — REV 2
+Biuro rachunkowe + darmowy system księgowy (sp. z o.o.) + magazyn księgowy
+Źródła: plan.docx / plan2.docx + decyzje produktowe zamrożone w sekcji D
+Status: SPECYFIKACJA BAZOWA DO REALIZACJI (najpierw plan, potem kod od zera)
+Stack: GitHub + Neon (PostgreSQL) + Resend + Vercel
+UI: tło białe/jasne polished, tekst czarny, przyciski niebieskie/jasnoniebieskie
 ================================================================================
 
-0. ZASADY CZYTANIA TEGO DOKUMENTU
+D. DECYZJE ZAMROŻONE (już NIE są pytaniami — tak budujemy)
 --------------------------------------------------------------------------------
-0.1. System to JEDNA aplikacja webowa obejmująca:
-     A) publiczną stronę / landing page biura rachunkowego (akwizycja klientów),
-     B) darmowy system księgowy + magazyn (self-service, na własną odpowiedzialność),
-     C) płatną obsługę księgową biura (główny motyw biznesowy).
-0.2. To jest system do KSIĘGOWOŚCI spółek z o.o. (pełne księgi), a nie „pełne ERP
-     dla każdej branży”. Moduł magazynowy, bankowy, kadrowy itd. istnieją dlatego,
-     że są potrzebne do poprawnej księgowości i JPK — nie po to, by zastąpić
-     BaseLinker / Subiekt w e-commerce.
-0.3. Każda operacja finansowa musi ostatecznie znaleźć poprawne odzwierciedlenie
-     w księgach handlowych (podwójny zapis Wn/Ma) i dać się uzgodnić z bankiem.
-0.4. OCR / import NIGDY nie zatwierdza księgowań automatycznie — zawsze weryfikacja.
-0.5. Obowiązkowa możliwość korekty / poprawy KAŻDEGO dokumentu błędnie wypełnionego.
-0.6. Matematyka i podatki liczy WYŁĄCZNIE deterministyczny kod. LLM (Llama) tylko
-     tłumaczy wykryte anomalie na język ludzki — NIE liczy kwot.
-0.7. Do każdego modułu należą testy (jednostkowe, integracyjne, akceptacyjne).
-0.8. Parametry prawne są wersjonowane datą obowiązywania (nie „na sztywno w ifach”).
+Poniżej tłumaczenie „ryzyk/braków” i ostateczna decyzja wpisana w plan.
+
+D1. ZUS / PFRON / certyfikaty JPK ≠ jeden klucz jak Resend
+    Co to znaczy:
+      Resend ma JEDEN klucz API dla całej aplikacji (wkładasz na Vercel).
+      ZUS, PFRON i podpis/wysyłka JPK działają INACZEJ: każda spółka
+      (lub biuro w jej imieniu) ma własne credentials / certyfikat / profil
+      płatnika. Nie da się „wpisać jednego Klucza_ZUS na Vercel i obsłużyć
+      wszystkie firmy klientów”.
+    Decyzja:
+      - Globalne na Vercel: tylko URL-e środowisk, flagi test/prod, klucze
+        aplikacji (Neon, Resend, Auth, VAPID, Enable Banking app id/secret…).
+      - Per spółka w bazie (zaszyfrowane): token KSeF, cert JPK/e-Deklaracje,
+        profil ZUS/Płatnik, PFRON, OAuth bankowy, PPK.
+      - UI: Prezes/Księgowy wgrywa credentials spółki; Admin może pomóc.
+      - Bez credentials: system GENEROWAĆ dokumenty/pliki może zawsze;
+        WYSYŁKA elektroniczna jest zablokowana z jasnym komunikatem.
+
+D2. Self-service: generować czy wysyłać JPK/KSeF?
+    Decyzja: HYBRYDA ŚWIADOMA
+      1) Zawsze można GENEROWAĆ pliki (XML/JPK/PDF) i pobrać.
+      2) WYSYŁKA (KSeF, JPK, e-Deklaracje, ZUS) tylko gdy:
+         - podpięte ważne credentials spółki LUB pełnomocnictwo biura, ORAZ
+         - użytkownik z uprawnieniem kliknie „Wyślij” (żadnego cichego auto-send
+           w tle bez akcji człowieka w v1).
+      3) Darmowy self-service: na własną odpowiedzialność + regulamin;
+         biuro rachunkowe = płatna usługa z obsługą wysyłek przez księgowego.
+      4) Każda wysyłka → UPO/potwierdzenie zapisane i pobieralne.
+
+D3. Aggregator bankowy
+    Decyzja:
+      - PRIMARY: Enable Banking (Open Banking EU) — app credentials na Vercel.
+      - OBOWIĄZKOWY FALLBACK zawsze: import plików MT940 + PDF wyciągu
+        (podstawowa księgowość NIE zależy od płatnego API).
+      - OPCJA PÓŹNIEJ: GoCardless Bank Account Data i/lub Kontomatik
+        (ten sam adapter „BankProvider”, wymienne).
+      - v1 startuje na plikach; Enable Banking w etapie bank-API.
+
+D4. Magazyn = MVP księgowy, NIE BaseLinker
+    Decyzja:
+      Budujemy ewidencję zapasów pod pełne księgi i JPK_MAG:
+      stany, PZ/WZ/RW/MM, wycena FIFO/średnia, dekretacja, inwentaryzacja,
+      partie/numery seryjne, raporty, uzgodnienie z KG.
+      NIE budujemy w v1: kurierów, etykiet, Allegro/Amazon sync, pełnego WMS.
+      Klienci z BaseLinker/Subiekt/Shopify → import/API, nie „przepiszemy ich WMS”.
+
+D5. Weryfikacja prawna przed produkcją
+    Decyzja:
+      Przed uruchomieniem produkcyjnym wysyłek urzędowych obowiązkowa
+      weryfikacja stawek/terminów/formularzy przez doradcę podatkowego /
+      uprawnionego księgowego (bramka w Definition of Done).
+      Parametry prawne wersjonowane datą; bez tej bramki tylko środowisko TEST.
+
+D6. Kod startowy
+    Decyzja: implementacja od zera według tej specyfikacji.
+    Stary kod nie jest źródłem wymagań i nie mapujemy go w tym dokumencie.
 
 
-1. CEL PRODUKTU I GRUPY DOCELOWE
+0. ZASADY CZYTANIA
 --------------------------------------------------------------------------------
-1.1. Cel biznesowy
-     - Główny motyw strony: sprzedaż usług biura rachunkowego (sp. z o.o.).
-     - System księgowy + magazyn: bezpłatny dostęp dla każdego, kto założy konto;
-       użytkownik działa na własną odpowiedzialność.
-     - Freelancerzy: dodatkowy kanał (umowa o dzieło + prowizja).
-     - Konsultacje: osobna usługa płatna.
-
-1.2. Użytkownicy docelowi
-     - Spółki z o.o. (prezes / zarząd) — chcą wrzucać dokumenty i mieć spokój
-       albo prowadzić księgowość samodzielnie w darmowej aplikacji.
-     - Magazynierzy spółek — stany, PZ/WZ/RW/MM, inwentaryzacja.
-     - Księgowi biura — pełna obsługa przypisanych spółek + losowe freelancery.
-     - Admin systemu (personel platformy) — cały system, konta, parowania, ban.
-     - Freelancerzy — proste fakturowanie / rozliczenia przez biuro.
-     - Potencjalni klienci biura (landing) — cennik, kalkulator, kontakt / lead.
+0.1. Jedna aplikacja webowa =
+     A) landing biura rachunkowego (akwizycja; główny motyw: księgowość płatna),
+     B) darmowy system księgowy + magazyn (self-service, własna odpowiedzialność),
+     C) panel biura/księgowych (płatna obsługa).
+0.2. To system do KSIĘGOWOŚCI sp. z o.o. (pełne księgi), nie uniwersalne ERP branżowe.
+0.3. Każda operacja finansowa → poprawny zapis w księgach (Wn/Ma) + uzgodnienie z bankiem.
+0.4. OCR/import NIGDY nie zatwierdza księgowań automatycznie.
+0.5. Korekta każdego błędnego dokumentu jest obowiązkowa.
+0.6. Matematyka/podatki = kod deterministyczny. LLM (Llama) tylko tłumaczy anomalie.
+0.7. Każdy moduł ma testy (patrz M27).
+0.8. Numeracja: wyłącznie ID modułów Mxx (bez podwójnych „sekcja 22 = M15”).
 
 
-2. TOŻSAMOŚĆ MARKI I KOMUNIKACJA NA STRONIE
+1. CEL I UŻYTKOWNICY
 --------------------------------------------------------------------------------
-2.1. Jasny komunikat (obowiązkowy, widoczny):
-     - Jesteśmy BIUREM RACHUNKOWYM.
-     - System księgowy + magazyny jest ZA DARMO — każdy może założyć konto
-       i korzystać na własną odpowiedzialność.
-     - Jeśli szukasz księgowości „pod klucz” — to nasza główna oferta (cennik,
-       formularz lead, telefon).
-
-2.2. CTA leadów
-     - Formularz kontaktowy (imię, e-mail, telefon — telefon preferowany).
-     - Cel: zostawienie numeru telefonu (priorytet nad samym mailem).
-     - Wysyłka leadów mailem przez Resend + zapis w bazie + powiadomienie admina.
+1.1. Biznes: sprzedaż usług biura; darmowy tool jako magnes; freelancer + konsultacje.
+1.2. Użytkownicy: prezes sp. z o.o., magazynier, księgowy biura, admin platformy,
+     freelancer, lead z landingu (telefon priorytetowy).
 
 
-3. DESIGN / UI (WYMAGANIA WIZUALNE)
+2. KOMUNIKACJA NA STRONIE
 --------------------------------------------------------------------------------
-3.1. Kolorystyka (nadpisuje wcześniejsze „żywe kolory” z luźnych notatek):
-     - Tło: białe / jasne, polished white.
-     - Tekst: czarny.
-     - Przyciski i akcenty: niebieskie / jasnoniebieskie, przyjemne, czytelne.
-3.2. Responsywność: desktop + mobile (menu hamburger / dropdown na telefonie,
-     pełne menu na desktopie).
-3.3. Aplikacja PWA: instalacja na urządzeniu, tryb offline (patrz sekcja NFR),
-     powiadomienia push.
+2.1. Jasno: jesteśmy BIUREM RACHUNKOWYM.
+2.2. System księgowy + magazyn ZA DARMO — konto dla każdego, na własną odpowiedzialność.
+2.3. Księgowość „pod klucz” = cennik + formularz (telefon) + kalkulator.
+2.4. Lead: Resend + zapis w Neon + push do admina.
 
 
-4. STACK TECHNOLOGICZNY
+3. DESIGN
 --------------------------------------------------------------------------------
-4.1. Repozytorium: GitHub
-4.2. Frontend/Backend: Next.js (App Router) — kontynuacja istniejącego projektu
-     `ksiegowosc` + gruntowny refactor multi-tenant
-4.3. Baza: Neon (PostgreSQL) — DATABASE_URL (pooled)
-4.4. Hosting: Vercel (env vars = wszystkie sekrety / klucze API)
-4.5. E-mail transakcyjny / leady: Resend
-4.6. (Opcjonalnie później) worker OCR / ciężkie joby — osobny serwis, jeśli Vercel
-     limity będą za ciasne; decyzja w etapie OCR.
+3.1. Tło białe / polished white; tekst czarny; przyciski niebieskie/jasnoniebieskie.
+3.2. Desktop menu + mobile hamburger (lewy górny róg).
+3.3. PWA: instalacja, offline (zakres w M26), Web Push.
 
 
-5. MODEL KONT I RÓL (MULTI-TENANT)
+4. STACK
 --------------------------------------------------------------------------------
-WAŻNE: konto spółki, konto prezesa, konto admina, konto księgowego to CZTERY
-różne konta (osobne loginy). Dodatkowo: magazynier, freelancer.
-
-5.1. Konto SPÓŁKI (tenant / podmiot)
-     - Reprezentuje podmiot gospodarczy (NIP, KRS, dane rejestrowe, unikalne
-       ID systemowe ≠ NIP).
-     - Nie jest to „osoba fizyczna do logowania” w sensie pracownika — to
-       kontener danych firmy.
-     - Przy utworzeniu spółki automatycznie powstaje konto PREZESA powiązane
-       ze spółką.
-
-5.2. PREZES (rola w spółce)
-     - Tworzony AUTOMATYCZNIE przy założeniu spółki.
-     - W ramach SWOJEJ spółki ma uprawnienia wszystkich ról pracowników
-       (może wszystko, co księgowy spółki, magazynier, wystawca faktur itd.).
-     - Dodaje / zaprasza: księgowego (wewnętrznego lub prośbę o biuro),
-       magazyniera, innych użytkowników spółki.
-     - Typowy happy-path klienta biura: prezes (lub upoważniony) TYLKO
-       wgrywa faktury, wyciągi bankowe i stany/dokumenty magazynowe;
-       resztą zajmuje się księgowy — chyba że spółka prowadzi księgowość sama.
-
-5.3. ADMIN PLATFORMY (rola systemowa)
-     - Może WSZYSTKO w CAŁYM systemie (wszystkie spółki, konta, ustawienia).
-     - Pierwszy admin: bootstrap (hardcoded / seed / specjalny panel /panel).
-     - Kolejnych adminów dodaje tylko istniejący admin przez /panel.
-     - Może usuwać firmy/konta, zmieniać dane, parować księgowy↔spółka,
-       banować, nadawać role.
-     - Dostaje push przy prośbie spółki o przydzielenie księgowego.
-
-5.4. KSIĘGOWY
-     - Osobne konto.
-     - Widzi wyłącznie spółki, do których jest sparowany (po unikalnym ID
-       systemowym spółki — NIE po nazwie).
-     - Panel: lista firm → wejście w firmę → obsługa.
-     - Dashboard To-Do per spółka/miesiąc (wyciąg, faktury, JPK, CIT, ZUS…).
-     - Licznik efektywności (ile spółek zamkniętych, rozliczenie prowizji
-       freelancera: 3,50 zł netto / faktura, umowa o dzieło, ZUS RUD).
-     - Push: terminy, losowe freelancery, błędy wysyłek, prośby o dokumenty.
-
-5.5. MAGAZYNIER
-     - Osobne konto w ramach spółki (dodaje prezes / admin spółki).
-     - Widzi Magazyn + (opcjonalnie) fakturowanie sprzedaży powiązane
-       z magazynem — BEZ planu kont, CIT, deklaracji.
-     - Uprawnienia można ograniczyć do konkretnych magazynów.
-
-5.6. FREELANCER
-     - Osobne konto.
-     - Workflow: rejestracja → umowa o dzieło z biurem → wystawianie
-       „pro formy” → po zapłacie klienta biuro wystawia fakturę VAT →
-       wypłata freelancera minus prowizja 2% (min. 10 zł) i zaliczka PIT.
-     - Losowy przydział do księgowego (umowa + każda faktura) + push.
-     - System sprawdza, czy osoba zawierająca umowę o dzieło nie jest już
-       pracownikiem danej spółki (zbieg tytułów / obowiązki ZUS).
-
-5.7. Parowanie księgowy ↔ spółka
-     - Spółka może księgować sama ALBO poprosić admina o księgowego
-       (usługa płatna 100 zł netto / h — dostęp do aplikacji jest darmowy,
-       usługa biura płatna).
-     - Admin paruje LUB informuje księgowego poza systemem; księgowy może
-       sam sparować po ID systemowym spółki.
-     - Przy prośbie admin widzi: nazwę, kontakt, ID systemowe.
-
-5.8. Izolacja danych
-     - Ścisły multi-tenant: spółka A nie widzi danych spółki B.
-     - Admin widzi wszystko; księgowy tylko przypisane; magazynier tylko
-       swoje magazyny.
-
-
-6. STRONA PUBLICZNA (LANDING + ZAKŁADKI)
---------------------------------------------------------------------------------
-6.1. Nawigacja
-     - Desktop: poziome menu.
-     - Mobile: menu w lewym górnym rogu (dropdown / hamburger).
-
-6.2. Zakładka: Biuro rachunkowe (strona główna / oferta biura)
-     - Zdjęcie stockowe księgowych.
-     - Karuzela opinii (może być seed/demo).
-     - Informacja o KSeF.
-     - Wplecione benefity (NIE jako ściana haseł pod rząd), m.in.:
-       * „Ogranicz formalności o 90% i zyskaj do 8 h/m-c”
-       * Pomoc w założeniu firmy
-       * Adres biura jako miejsce przechowywania dokumentów (kontrola nie
-         w mieszkaniu klienta)
-       * Szybki kontakt / czat z działem księgowych
-       * Alerty o ważnych zmianach prawnych
-     - Formularz kontaktowy na końcu (telefon priorytetowy).
-     - Wyraźna informacja o darmowym systemie vs płatnej księgowości.
-
-6.3. Zakładka: Cennik
-     Trzy kafelki:
-     A) Spółka z o.o. (PIERWSZA — główny produkt)
-        - Uśpiona: od 249 zł netto
-        - Starter: od 499 zł netto (limit 10 dokumentów / m-c)
-        - Growth: od 1499 zł netto (limit 100 dok. / m-c)
-        - Scale: od 4000 zł netto (limit 500 dok. / m-c)
-        - Nadlimit: 9 zł netto / dodatkowy dokument
-        - Kadry: 75 zł netto / pracownik / m-c
-     B) Freelancer
-        - Opis modelu + prowizja 2% od faktury (min. 10 zł)
-     C) Konsultacje
-        - 100 zł netto / 30 min — działalność nierejestrowana
-        - 300 zł netto / 30 min — spółka
-        - 200 zł netto / 30 min — freelancer
-
-6.4. Zakładka: Kalkulator (sp. z o.o.)
-     - Lewa: suwak dokumentów 1–1000 + pole liczby pracowników.
-     - Prawa: NAJNIŻSZY WYLICZONY KOSZT (duża liczba) + rozbicie:
-       pakiet (uśpiona/starter/growth/scale), dział obsługi, nadlimit
-       dokumentów, obsługa kadrowa.
-     - Teksty uspokajające („święty spokój”, nie tylko „płacisz za papierki”).
-     - CTA → formularz / telefon.
-
-6.5. Zakładka: Blog
-     - Wpisy ze zdjęciami stockowymi: księgowość sp. z o.o., darmowość
-       programu, fokus na spółki z o.o. (bez „pierdoł” uniwersalnego ERP).
-     - Informacja, że funkcje AI (Llama) w chmurze są płatne (jeśli dotyczy).
-
-6.6. Logowanie / Rejestracja
-     - Rejestracja: spółka (→ prezes), freelancer, (magazynier/księgowy
-       raczej przez zaproszenie / parowanie).
-     - Admin tylko przez /panel.
-
-
-7. MODUŁY SYSTEMU — PRZEGLĄD
---------------------------------------------------------------------------------
-M01  Tożsamość, tenancy, role, zaproszenia
-M02  Landing / marketing / leady / blog / cennik / kalkulator
-M03  Kartoteka spółki, kontrahenci, Biała Lista, GUS/KRS/CRBR (KYC/AML)
-M04  Dokumenty źródłowe: faktury, OCR, skrzynka mailowa dokumentów
-M05  KSeF (sprzedaż/zakup)
-M06  Bankowość: rachunki, wyciągi (MT940/PDF/API), uzgodnienia, przelewy
-M07  Kasa (KP/KW/RK)
-M08  Księga handlowa: plan kont, dziennik, KG, obrotówka, zamknięcia
-M09  Rozrachunki, wiekowanie, ulga za złe długi
-M10  Środki trwałe / WNiP / amortyzacja (KUP/NKUP, auta 2026+)
-M11  Magazyn (stany, PZ/WZ/RW/MM, FIFO/średnia, inwentaryzacja, JPK_MAG)
-M12  Podatki: VAT (V7, OSS), CIT klasyczny, CIT estoński, WHT, PCC, różnice kursowe
-M13  JPK (cykliczne, roczne, na żądanie) + UPO
-M14  Sprawozdanie finansowe / JPK_SF / Bilans / RZiS
-M15  Kadry i płace (UoP, UZ, UoD, ZUS, PIT, PPK, PFRON, urlopy, L4…)
-M16  Formalności urzędowe / kalendarz / push „gdzie-jak-do-kiedy”
-M17  Finansowanie spółki (pożyczki, kredyty, leasing, dopłaty, kapitał, dotacje)
-M18  Inwestycje / instrumenty finansowe
-M19  Dywidendy i wypłaty dla wspólników
-M20  Freelancerzy (prowizje, losowy przydział, RUD, PIT)
-M21  Raport inwestorski spółki (wydatki/wpływy/przychód/dochód/VAT/CIT + wykresy)
-M22  Integracje zewnętrzne (banki, Subiekt/Shopify/BaseLinker, migracje)
-M23  Panel księgowego (To-Do, efektywność, multi-company)
-M24  LLM asystent komunikatów (Llama — bez liczenia)
-M25  Bezpieczeństwo, audyt, 2FA, retencja
-M26  PWA / offline / push
-M27  Testy (warstwa wspólna + per moduł)
-
-
-8. M01 — TOŻSAMOŚĆ I TENANCY (szczegóły)
---------------------------------------------------------------------------------
-8.1. Unikalne ID systemowe spółki (UUID/public_id) — używane do parowań.
-8.2. Seed pierwszego admina.
-8.3. Zaproszenia e-mail (Resend) z tokenem i rolą.
-8.4. Sesje, wylogowanie, (docelowo) zakaz równoległych sesji — do decyzji.
-8.5. Testy: izolacja tenantów, eskalacja uprawnień, bootstrap admina,
-     auto-utworzenie prezesa, zaproszenie magazyniera/księgowego.
-
-
-9. M02 — LANDING / LEADY (szczegóły)
---------------------------------------------------------------------------------
-Patrz sekcja 6. Dodatkowo:
-9.1. Zapis leadów w Neon + mail do biura (Resend).
-9.2. Anti-spam (honeypot / rate limit).
-9.3. Testy: kalkulator cen, walidacja formularza, wysyłka Resend (mock).
-
-
-10. M03 — KARTOTEKA SPÓŁKI, KONTRAHENCI, KYC/AML
---------------------------------------------------------------------------------
-10.1. Dane spółki: nazwa, NIP, REGON, KRS, adresy, US, ZUS, NRS, mikrorachunek,
-     rachunki bankowe, status VAT, flaga CIT estoński, PKD, rok podatkowy.
-10.2. Kontrahenci: NIP/VAT UE, kraj, status VAT, rachunki (Biała Lista).
-10.3. KYC/AML po NIP (5 kroków):
-     1) weryfikacja GUS BIR1 / KRS / CEIDG / Biała Lista,
-     2) UBO / CRBR,
-     3) sankcje + PEP,
-     4) ocena ryzyka,
-     5) niezmienialny raport PDF (audit trail).
-10.4. Testy: mock rejestrów, zmiana statusu VAT, raport AML.
-
-
-11. M04 — DOKUMENTY ŹRÓDŁOWE I OCR
---------------------------------------------------------------------------------
-11.1. Spółka wgrywa faktury / wyciągi LUB wysyła mailem do księgowego.
-11.2. Księgowy widzi kolejkę i może wgrywać w imieniu spółki.
-11.3. OCR (własny silnik):
-     - Core: Tesseract i/lub PaddleOCR (+ pdf-parse/pdfplumber gdy warstwa tekstowa).
-     - Pipeline: plik → OCR+współrzędne → RegEx/heurystyka → JSON → UI weryfikacji.
-     - Pola: NIP sprzedawcy/nabywcy, daty, pozycje, tabela VAT, kwoty.
-     - Po NIP: dociągnięcie GUS BIR1.
-     - Pewność odczytu (score); BEZ auto-zatwierdzania księgowań.
-11.4. Wyciągi: preferowany MT940; PDF per bank (parsery szablonów).
-11.5. Każda transakcja WB osobno (zakaz księgowania zbiorczego „na hurra”).
-11.6. Testy: złoty zestaw faktur PL, trudne skany, MT940, duplikaty plików,
-     poprawa ręczna po OCR, izolacja spółek.
-
-
-12. M05 — KSeF
---------------------------------------------------------------------------------
-12.1. Wysyłka faktur sprzedaży, pobór faktur zakupu, ID KSeF, statusy, UPO/potwierdzenia.
-12.2. Środowiska: test + produkcja (osobne tokeny).
-12.3. Zmiany prawne do uwzględnienia w regułach:
-     - Od 2027: brak KSeF dla działalności nierejestrowanej
-       (system musi blokować / ostrzegać według typu podmiotu i daty).
-     - Paragony poniżej 450 zł NIE są fakturami — osobna ewidencja,
-       bez traktowania ich jako faktur KSeF/JPK_FA.
-12.4. Testy: wysyłka testowa, idempotencja, mapowanie błędów API, reguły 2027/450.
-
-
-13. M06 — BANKOWOŚĆ
---------------------------------------------------------------------------------
-13.1. Wiele rachunków / banków / walut per spółka.
-13.2. Import: API aggregator (Enable Banking LUB GoCardless Bank Account Data
-     LUB Kontomatik — wybór jednego primary + fallback plikowy) oraz MT940/PDF.
-13.3. Saldo WB = saldo konta 130 (uzgodnienie co do grosza).
-13.4. Każda płatność powiązana z konkretną fakturą / zobowiązaniem / pracownikiem.
-13.5. Różnice kursowe: kurs NBP z dnia poprzedzającego wystawienie vs kurs zapłaty.
-13.6. Generowanie paczek przelewów: ZUS (NRS), US (mikrorachunek), PPK, PFRON,
-     kontrahenci, wypłaty.
-13.7. Podstawowa księgowość NIE może zależeć od płatnej integracji bankowej
-     (musi działać na plikach).
-13.8. Testy: duplikaty transakcji, uzgodnienie sald, waluty, linkowanie płatności.
-
-
-14. M07 — KASA
---------------------------------------------------------------------------------
-14.1. KP, KW, raport kasowy RK.
-14.2. Zgodność stanu gotówki z dokumentami.
-14.3. Eksport JPK_RK na żądanie.
-14.4. Testy: bilans kasy, korekta KP/KW, JPK_RK.
-
-
-15. M08 — KSIĘGI HANDLOWE (RDZEŃ)
---------------------------------------------------------------------------------
-15.1. Zasada podwójnego zapisu (Wn/Ma) dla każdego zdarzenia.
-15.2. Plan kont spółki (szablony + custom), mapowanie znaczników bilans/RZiS
-     pod JPK_KR_PD.
-15.3. Dziennik, księga główna, PK (polecenia księgowania), obrotówka.
-15.4. Automatyczna dekretacja ze schematów (faktura, WB, magazyn, płace,
-     amortyzacja) — z możliwością poprawy.
-15.5. Wynik bilansowy vs podatkowy (konto 860): przychody niepodatkowe, NKUP.
-15.6. Zamknięcie miesiąca / roku z checklistą kompletności.
-15.7. Okresy zamknięte: zmiany tylko kontrolowaną korektą / stornem.
-15.8. Testy: bilansowanie dekretów, storno, zamknięcie okresu, ścieżka audytu
-     dokument→KG i z powrotem, symulacja całego roku podatkowego.
-
-
-16. M09 — ROZRACHUNKI
---------------------------------------------------------------------------------
-16.1. Konta 2xx, wiekowanie należności/zobowiązań.
-16.2. Kompensaty, częściowe płatności, kursy.
-16.3. Ulga za złe długi (VAT i CIT) — reguły + dokumenty + terminy.
-16.4. Testy: wiekowanie, ulga, niedopasowane płatności.
-
-
-17. M10 — ŚRODKI TRWAŁE I AMORTYZACJA
---------------------------------------------------------------------------------
-17.1. Obiekty: środki trwałe + WNiP (wg planu); brak amortyzacji podatkowej
-     budynków/lokali mieszkalnych (od 2023).
-17.2. Metody: liniowa, degresywna, jednorazowa niska cenna (≤10k),
-     jednorazowa de minimis, indywidualna.
-17.3. Auta — limity KUP od 1.01.2026 (wg daty wprowadzenia do ewidencji):
-     - 225 000 zł: elektryczne / wodorowe
-     - 150 000 zł: spalinowe/hybrydy < 50 g CO₂/km
-     - 100 000 zł: pozostałe spalinowe/hybrydy ≥ 50 g CO₂/km
-     - Przed końcem 2025: stare zasady (limit 150 000).
-17.4. Eksploatacja użytku mieszanego: 75% KUP / 25% NKUP (szablon księgowania).
-17.5. CIT estoński: auto w użytku mieszanym → ukryty zysk
-     (50% kosztów netto + 50% nieodliczonego VAT) — raport miesięczny + podatek.
-17.6. Miesięczne PK amortyzacyjne; JPK_ST_KR rocznie.
-17.7. Testy: wszystkie 5 metod, limity aut 2025 vs 2026, 75/25, ukryty zysk E-CIT.
-
-
-18. M11 — MAGAZYN
---------------------------------------------------------------------------------
-18.1. Cel: ilości + wycena zapasów → KWS → CIT/księgi; JPK_MAG.
-18.2. Zakładki: pulpit, stany, kartoteki, dokumenty, partie/serie, rezerwacje,
-     przyjęcia/wydania/MM, inwentaryzacja, korekty, import/eksport, wycena,
-     powiązania z KG, raporty, audyt, ustawienia.
-18.3. Dokumenty: PZ, WZ, RW, MM, zwroty, zewnętrzne przyjęcia/zamówienia
-     (statusy: roboczy→zatwierdzony→zaksięgowany…).
-18.4. Wycena: FIFO i/lub średnia ważona (LIFO tylko jeśli kiedyś wymagane —
-     domyślnie NIE dla PL CIT); koszty nabycia dodatkowe; zakaz ujemnych stanów
-     (lub kontrolowany wyjątek).
-18.5. Role: magazynier vs księgowy (schemat księgowy z dokumentów MAG).
-18.6. Integracja opcjonalna: API własne + import z Subiekt/Shopify/BaseLinker
-     (nie trzeba w v1 budować kurierów/WMS jak BaseLinker).
-18.7. Testy min.: FIFO, ujemny stan, duplikat importu, korekta PZ, MM,
-     inwentaryzacja, okres zamknięty, uzgodnienie z KG, izolacja spółek, JPK_MAG.
-
-
-19. M12 — PODATKI
---------------------------------------------------------------------------------
-19.1. VAT: rejestry zakup/sprzedaż, odliczenia (w tym 50% auto), JPK_V7M/V7K
-     do 25. dnia.
-19.2. VAT OSS (e-commerce za granicę): ewidencja, deklaracje, terminy,
-     instrukcja „gdzie/jak/do kiedy”.
-19.3. WHT (withholding / import usług / nierezydenci): kalkulacja, certyfikaty
-     rezydencji, zwolnienia, deklaracje (IFT itd.), terminy, płatności.
-19.4. CIT klasyczny: zaliczki, KUP/NKUP, różnice RPD, CIT-8 + załączniki.
-19.5. CIT estoński (flaga w spółce):
-     - wyłącza standardowy kreator zaliczek CIT-8,
-     - kategorie dochodów (ukryte zyski, wydatki niezwiązane, podział zysku…),
-     - CIT-8E XML na koniec roku,
-     - płynne przełączanie flagi z jasnymi skutkami dla historii.
-19.6. PCC i podatki transakcyjne — silnik decyzji + deklaracje.
-19.7. Różnice kursowe (seria 7xx) — wpływ na CIT.
-19.8. Centralny silnik podatkowy: reguły wersjonowane; 3 stany:
-     obowiązek / brak lub zwolnienie / wymaga decyzji księgowego.
-19.9. Testy: V7, OSS, WHT, CIT vs E-CIT, PCC, różnice kursowe, korekty deklaracji.
-
-
-20. M13 — JPK I UPO
---------------------------------------------------------------------------------
-20.1. Cykliczne: JPK_V7M/V7K, (rocznie) JPK_KR_PD, JPK_ST_KR.
-20.2. Roczne: JPK_SF (e-Sprawozdanie).
-20.3. Na żądanie: JPK_FA, JPK_WB, JPK_MAG, JPK_PK, JPK_RK, JPK_FA_RR, JPK_KR
-     (legacy) — przycisk „Generuj JPK na żądanie za okres X–Y”.
-20.4. Rozróżnienie pojęć: JPK_SF ≠ PK ≠ RK — wszystkie obsługiwane.
-20.5. Każda wysyłka: walidacja XSD/schemat, podpis (gdy wymagany), UPO /
-     potwierdzenie pobieralne, obsługa odrzuceń i ponowień bez duplikatów.
-20.6. Testy: generacja XML, walidacja, mock bramki, UPO, korekta JPK.
-
-
-21. M14 — SPRAWOZDANIA
---------------------------------------------------------------------------------
-21.1. Bilans, RZiS, informacja dodatkowa → XML JPK_SF.
-21.2. Podpis zarządu / księgowego (proces w UI).
-21.3. Testy: sumy bilansowe, mapowanie kont, kompletność załączników.
-
-
-22. M15 — KADRY I PŁACE
---------------------------------------------------------------------------------
-22.1. Umowy: UoP, zlecenie, dzieło; wiek <26; student/nie-student; zbieg tytułów;
-     członkowie zarządu / powołanie / wspólnicy.
-22.2. Macierz składek/PIT (rdzeń) — zgodnie z planem (UoP zawsze ZUS;
-     UZ student <26 ZUS-0; UoD bez ZUS chyba że z własnym pracodawcą itd.).
-22.3. Silnik płac: brutto→netto + koszty pracodawcy (składki, FP/FS, FGŚP, FEP,
-     PPK, PFRON…).
-22.4. Oświadczenia: PIT-2, PPK, KUP, chorobowe dobrowolne, ZCNA, rezygnacja
-     z ulgi dla młodych.
-22.5. Dokumenty ZUS: zgłoszenia/wyrejestrowania, DRA/RCA/RSA/RPA, IWA, RUD
-     (dzieło w 7 dni), płatność na NRS.
-22.6. PIT płatnika: zaliczki, PIT-4R, PIT-11 (właściwy US pracownika!), PIT-8AR,
-     IFT-1R / PIT-R gdy dotyczy; mikrorachunek.
-22.7. PPK: autozapis, rezygnacja, ponowny autozapis co 4 lata, instytucja finansowa.
-22.8. PFRON: próg zatrudnienia, deklaracje, płatności.
-22.9. Czas pracy, urlopy, L4, zasiłki, BHP/badania, akt osobowy (e-dokumentacja).
-22.10. Dekretacja list płac do KG + uzgodnienie z WB.
-22.11. Każdy wyjątek/zwolnienie: nazwa, podstawa prawna, daty, wpływ na składki/
-      PIT/PPK/PFRON osobno, limity, zatwierdzenie odstępstwa, historia, test regresji.
-22.12. Testy akceptacyjne min. 20 scenariuszy z planu (UoP, student UZ, dzieło,
-      <26, PPK, korekta miesiąca, odrzucenie ZUS, zmiana przepisu w trakcie roku…).
-
-
-23. M16 — FORMALNOŚCI I KALENDARZ
---------------------------------------------------------------------------------
-23.1. Przy KAŻDYM dokumencie/operacji: gdzie złożyć, jak, do kiedy.
-23.2. Kalendarz obowiązków spółki + push do księgowego/prezesa.
-23.3. Escaacje: brak WB, brak faktur, odrzucenie urzędu, termin −X dni.
-
-
-24. M17 — FINANSOWANIE
---------------------------------------------------------------------------------
-24.1. Pożyczki (w tym od wspólnika / powiązanych), harmonogram, odsetki, PCC.
-24.2. Kredyty, leasing.
-24.3. Dopłaty wspólników, podwyższenie kapitału, agio.
-24.4. Darowizny, dotacje/dofinansowania (skutki CIT/VAT osobno).
-24.5. Testy: pożyczka+PCC, agio, dotacja+zwrot części, uzgodnienie z KG.
-
-
-25. M18 — INWESTYCJE
---------------------------------------------------------------------------------
-25.1. Instrumenty: akcje, udziały, obligacje, bony, fundusze, ETF, lokaty,
-     depozyty, FX; pochodne i krypto jako etapy późniejsze.
-25.2. Zakup/sprzedaż, wycena bilansowa, odsetki/kupony/dywidendy otrzymane,
-     CIT od zysków kapitałowych, PCC gdy dotyczy, integracja z rachunkiem
-     maklerskim (plik/API).
-25.3. Zakaz utożsamiania wyniku księgowego z podatkowym.
-25.4. Testy: zakup/sprzedaż z prowizją, dywidenda PL/abroad, wycena ROY.
-
-
-26. M19 — DYWIDENDY / WYPŁATY WSPÓLNIKÓW
---------------------------------------------------------------------------------
-26.1. Proces 12 kroków z planu (zysk→uchwała→podatek→przelew→deklaracje→KG).
-26.2. Rozróżnienie typów wypłat; WHT dla nierezydentów.
-26.3. Testy: dywidenda OF, dywidenda zagraniczna, korekta podatku.
-
-
-27. M20 — FREELANCERZY
---------------------------------------------------------------------------------
-27.1. Pro forma freelancera → płatność klienta → faktura VAT biura.
-27.2. Wypłata: −2% (min. 10 zł) − zaliczka PIT; informacja do PIT rocznego.
-27.3. Losowy przydział księgowemu (umowa, faktura, RUD) + 3,50 zł netto / sztuka.
-27.4. Priorytet w kolejce To-Do księgowego.
-27.5. Testy: min. prowizja 10 zł, kraj PL/UE/poza UE, zbieg z etatem w spółce.
-
-
-28. M21 — RAPORT INWESTORSKI
---------------------------------------------------------------------------------
-28.1. Okres: miesiąc / kwartał (w tym bieżący).
-28.2. Wydatki, wpływy, przychód, dochód, VAT, CIT + wykresy.
-28.3. Stopka z nazwą systemu (branding źródła).
-
-
-29. M22 — INTEGRACJE I MIGRACJE
---------------------------------------------------------------------------------
-29.1. Banki: Enable Banking / GoCardless / Kontomatik + pliki.
-29.2. Urzędy: KSeF, bramki JPK/e-Deklaracje, ZUS (Płatnik/ePłatnik/API gdy
-     dostępne), PPK (instytucja), PFRON, ewentualnie NFZ w zakresie wynikającym
-     ze składek zdrowotnych (zwykle przez ZUS — nie osobny „klucz NFZ” do
-     deklaracji płatnika; patrz sekcja kluczy).
-29.3. GUS BIR1, Biała Lista VAT, VAT-UE VIES, CRBR, kursy NBP.
-29.4. Handel: REST API własne + import EPP/XML/JPK z Subiekt / Shopify /
-     BaseLinker.
-29.5. Migracja z Comarch Optima, Symfonia i innych (pliki/API).
-29.6. Każdy import: mapowanie, dry-run, raport błędów, idempotencja.
-
-
-30. M23 — PANEL KSIĘGOWEGO
---------------------------------------------------------------------------------
-30.1. Multi-company switcher.
-30.2. To-Do statusów miesiąca.
-30.3. Efektywność / prowizje freelancerów.
-30.4. Kolejka OCR do weryfikacji.
-30.5. Testy: widoczność tylko przypisanych spółek, push, rozliczenie 3,50.
-
-
-31. M24 — LLM (LLAMA)
---------------------------------------------------------------------------------
-31.1. Wejście: ID reguły + fakty z silnika (kwoty już policzone).
-31.2. Wyjście: komunikat dla księgowego.
-31.3. Zakaz: liczenie, „zgadywanie” sum, zmiana dekretów bez człowieka.
-
-
-32. M25 — BEZPIECZEŃSTWO I AUDYT
---------------------------------------------------------------------------------
-32.1. Role/uprawnienia, izolacja tenantów.
-32.2. 2FA (TOTP) — obowiązkowe dla admin/księgowy; zalecane dla prezesa.
-32.3. Szyfrowanie sekretów; klucze tylko w Vercel env / secret store.
-32.4. Klucze publiczne/prywatne do podpisu JPK/KSeF — per spółka/organ,
-     nigdy w repo.
-32.5. Audit log: kto/kiedy/co (w tym korekty i eksporty).
-32.6. Backup Neon + test restore; retencja RODO.
-32.7. Środowiska: local / preview / prod.
-32.8. Rate limiting API; ochrona IDOR.
-32.9. Testy bezpieczeństwa: IDOR, privilege escalation, brak sekretów w logach.
-
-
-33. M26 — WYMAGANIA NIEFUNKCJONALNE (PWA / OFFLINE / PUSH)
---------------------------------------------------------------------------------
-33.1. PWA: instalacja na urządzeniu (manifest + service worker).
-33.2. Offline: podgląd ostatnio cache’owanych danych; kolejka operacji
-     „do synchronizacji” dla magazynu/OCR upload metadata; konflikt = UI.
-     Pełne księgowanie offline NIE jest wymagane w v1 — tylko bezpieczny tryb
-     odczytu + kolejka wybranych akcji magazynowych/uploadów.
-33.3. Push: Web Push (VAPID) — terminy, przydziały, błędy wysyłek, leady.
-33.4. Wydajność: indeksy Neon, joby asynchroniczne dla OCR/JPK.
-33.5. Dostępność podstawowa (kontrast czarny tekst na białym, focus states).
-33.6. Obserwowalność: logi strukturalne, korelacja request-id.
-
-
-34. KOREKTY — ZASADA GLOBALNA
---------------------------------------------------------------------------------
-34.1. Korekty dotyczą m.in.: ZUS, VAT, CIT/E-CIT, PPK, JPK, ksiąg, magazynu,
-     faktur, WB, płac, dywidend, inwestycji.
-34.2. Typy: edycja robocza, korekta dokumentu, storno, korekta deklaracji,
-     anulowanie z uzasadnieniem.
-34.3. Meta: powód, autor, timestamp, powiązanie z oryginałem, wpływ na KG
-     i podatki, ewentualna ponowna wysyłka + UPO.
-34.4. Testy: korekta w okresie otwartym/zamkniętym, podwójne księgowanie,
-     brak dokumentu źródłowego.
-
-
-35. KLUCZE API / SEKRETY — SKĄD WZIĄĆ I CO WKLEIĆ NA VERCEL
---------------------------------------------------------------------------------
-Zasada: WSZYSTKIE sekrety tylko w Vercel → Project → Settings → Environment
-Variables (Production / Preview / Development). NIGDY w GitHub.
-
---- PODSTAWA INFRA ---
-
-35.1. DATABASE_URL (Neon) — WYMAGANY
-     Skąd: https://console.neon.tech → projekt → Connection string (pooled).
-     Jak: skopiuj URI postgresql://...?sslmode=require
-     Vercel: DATABASE_URL
-
-35.2. RESEND_API_KEY — WYMAGANY (maile, leady, zaproszenia)
-     Skąd: https://resend.com → API Keys → Create
-     Dodatkowo: zweryfikuj domenę nadawcy (DNS).
-     Vercel: RESEND_API_KEY, EMAIL_FROM
-
-35.3. NEXTAUTH_SECRET / AUTH_SECRET — WYMAGANY
-     Skąd: wygeneruj lokalnie: `openssl rand -base64 32`
-     Vercel: AUTH_SECRET
-
-35.4. APP_URL
-     Vercel: https://twoja-domena.vercel.app (lub custom domain)
-
---- KSeF / MF ---
-
-35.5. KSEF_TOKEN + KSEF_API — WYMAGANY do faktur ustrukturyzowanych
-     Skąd: konto na środowisku testowym/prod KSeF MF
-           (https://ksef.mf.gov.pl / dokumentacja API MF).
-     Jak: wygeneruj token autoryzacyjny dla NIP / uprawnień;
-          osobno token TEST i PROD.
-     Vercel: KSEF_TOKEN, KSEF_API (URL środowiska), ewentualnie certyfikaty
-             jako base64 w env jeśli wymagane do podpisu.
-
-35.6. JPK / e-Deklaracje (bramka MF) — WYMAGANY do wysyłki JPK/CIT
-     Skąd: dokumentacja Ministerstwa Finansów (e-Dokumenty / bramka testowa).
-     Jak: klucz publiczny MF do szyfrowania (często publikowany przez MF) +
-          własny certyfikat kwalifikowany / autoryzacja spółki.
-     Vercel: JPK_GATEWAY_URL, JPK_MF_PUBLIC_KEY, CERT_PFX_BASE64,
-             CERT_PFX_PASSWORD (lub integracja z podpisem zewnętrznym).
-     Uwaga: w istniejącym kodzie są artefakty testowe JPK — produkcja wymaga
-            prawdziwego certu spółki/biura (kwestia prawna i organizacyjna).
-
---- REJESTRY I KONTROLE ---
-
-35.7. GUS BIR1 (REGON) — WYMAGANY do dociągania danych po NIP
-     Skąd: https://api.stat.gov.pl / usługa BIR1 → rejestracja → klucz.
-     Vercel: GUS_BIR1_KEY
-
-35.8. Biała Lista VAT (MF WL) — zwykle BEZ płatnego klucza
-     Skąd: publiczne API MF (https://wl-api.mf.gov.pl).
-     Vercel: opcjonalnie WL_API_URL; klucz zwykle niepotrzebny.
-     Uwaga: rate limits — cache’uj wyniki.
-
-35.9. VAT Information Exchange System (VIES) — BEZ klucza
-     Skąd: https://ec.europa.eu/taxation_customs/vies/
-     Vercel: tylko URL/timeouts config.
-
-35.10. CRBR / KRS (AML/UBO)
-      Skąd: API KRS / CRBR wg aktualnej oferty Ministerstwa Sprawiedliwości
-            lub dostawca danych AML.
-      Vercel: CRBR_API_KEY / KRS_API_KEY (jeśli wybrany dostawca tego wymaga).
-
-35.11. Listy sankcyjne / PEP
-      Skąd: dostawca AML (osobna umowa) LUB oficjalne listy (UE/ONZ/OFAC/MSWiA)
-            jeśli integrujesz parser plików.
-      Vercel: AML_PROVIDER_KEY (gdy dostawca komercyjny).
-
-35.12. Kursy NBP — BEZ klucza
-      Skąd: http://api.nbp.pl
-      Vercel: opcjonalnie NBP_API_URL.
-
---- ZUS / NFZ / PPK / PFRON ---
-
-35.13. ZUS (Płatnik / ePłatnik / API KSI)
-      Skąd: zakładka PUE ZUS / dokumenty dla oprogramowania płacowego;
-            certyfikaty płatnika; ewentualnie umowa na API jeśli udostępnione.
-      Jak: zwykle certyfikat/profile płatnika spółki — NIE jeden globalny klucz
-           „na cały SaaS”. Model: per spółka upload cert/uprawnień LUB wysyłka
-           plików do Płatnika.
-      Vercel (globalne): ZUS_ENV=test|prod, ewentualnie endpointy.
-      Per tenant w DB (zaszyfrowane): certyfikaty/credentials spółki.
-      Wniosek: „klucz ZUS” nie jest pojedynczym stringiem jak Resend — to
-      credentials płatnika + kanał wymiany.
-
-35.14. NFZ
-      Dla płatnika składek zdrowotnych standardowo idzie przez ZUS (DRA/RCA),
-      NIE przez osobne API NFZ do „wysyłki składek”.
-      Osobny klucz NFZ: NIE jest wymagany do MVP płac, chyba że budujesz
-      e-Zwolnienia / inne usługi medyczne (poza zakresem księgowości).
-      Vercel: brak, chyba że pojawi się konkretny use-case.
-
-35.15. PPK — instytucja finansowa
-      Skąd: panel wybranej instytucji PPK (np. API partnera) po umowie spółki.
-      Vercel: PPK_PROVIDER + secrets per integracja; credentials często per spółka.
-
-35.16. PFRON
-      Skąd: system e-PFRON2 / dokumentacja świadczeniodawcy; login/cert spółki.
-      Analogicznie do ZUS: credentials per tenant, nie jeden klucz globalny.
-
---- BANKI ---
-
-35.17. Enable Banking / GoCardless Bank Account Data / Kontomatik — WYBÓR
-      Skąd:
-        - Enable Banking: https://enablebanking.com → aplikacja → app id/secret
-        - GoCardless Bank Account Data: https://bankaccountdata.gocardless.com
-        - Kontomatik: panel partnera po umowie
-      Vercel: BANK_AGGREGATOR=...; BANK_CLIENT_ID; BANK_CLIENT_SECRET;
-              BANK_REDIRECT_URL
-      Plus: zgody PSD2 użytkownika (OAuth) — tokeny per spółka w DB (encrypted).
-
---- URZĄD SKARBOWY / WHT / OSS ---
-
-35.18. e-Deklaracje / bramka US (CIT, PIT-4R, PCC, IFT…)
-      Skąd: MF e-Deklaracje; certyfikat kwalifikowany lub dane autoryzujące.
-      Jak na Vercel: endpointy + sekret do podpisu; certy per podmiot w DB.
-
-35.19. OSS (VAT UE)
-      Skąd: rejestracja do OSS w e-Urząd Skarbowy; wysyłka przez właściwy kanał
-            (dokumentacja MF / EU).
-      Secrets: analogicznie e-Deklaracje; nie mylić z VIES.
-
---- PUSH / PWA ---
-
-35.20. VAPID keys (Web Push) — WYMAGANE do push
-      Skąd: wygeneruj `npx web-push generate-vapid-keys`
-      Vercel: NEXT_PUBLIC_VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT
-
---- LLM ---
-
-35.21. Llama / hosting modelu — OPCJONALNY (komunikaty)
-      Skąd: provider (np. własny endpoint, Groq, Together, On-Prem).
-      Vercel: LLM_API_URL, LLM_API_KEY
-      Zasada: model nie liczy podatków.
-
---- OCR ---
-
-35.22. OCR
-      Tesseract/Paddle — zwykle BEZ klucza API (binaria na workerze).
-      Jeśli użyjesz zewnętrznego OCR: klucz dostawcy w Vercel.
-      Vercel serverless może być za słaby → osobny worker + OCR_WORKER_URL
-      + OCR_WORKER_TOKEN.
-
---- PODSUMOWANIE: CO JEST GLOBALNE NA VERCEL, A CO PER SPÓŁKA ---
-
-Globalne (Vercel env): Neon, Resend, Auth secret, VAPID, aggregator bankowy
-(app credentials), GUS key, LLM key, URL-e bramek, klucz publiczny MF.
-
-Per spółka (DB, encrypted at rest): tokeny KSeF, certyfikaty JPK/ZUS/PFRON,
-tokeny bankowe OAuth, profile PPK, uprawnienia e-Deklaracje.
-
-
-36. ARCHITEKTURA DOCELOWA (OPIS)
---------------------------------------------------------------------------------
-36.1. Klient: Next.js PWA (landing + app shell ról).
-36.2. API: Route Handlers / server actions; autoryzacja na każdym endpoincie
-     z tenant_id z sesji (nigdy z body bez weryfikacji).
-36.3. DB: Neon Postgres — schemat multi-tenant (company_id na tabelach
-     biznesowych), RLS rozważyć jako dodatkową warstwę.
-36.4. Job queue: (Vercel cron / queue table / zewnętrzny worker) dla OCR,
-     poboru banków, wysyłek, przypomnień.
-36.5. Pliki: storage (S3-kompatybilny lub Neon+blob provider) na PDF faktur/WB.
-36.6. Integracje: anti-corruption adapters (KSeF, JPK, Bank, ZUS…).
-36.7. Silniki domenowe (deterministyczne): podatki, płace, amortyzacja,
-     wycena MAG, różnice kursowe.
-36.8. Istniejący kod (`ksiegowosc`): single-tenant → refactor do tenancy;
-     zachować sprawdzone generatory JPK/KSeF/FA jako biblioteki domenowe.
-
-
-37. PROPONOWANA STRUKTURA PROJEKTU (PO REFACTORZE)
---------------------------------------------------------------------------------
+4.1. GitHub  4.2. Next.js (App Router) od zera  4.3. Neon Postgres
+4.4. Vercel  4.5. Resend  4.6. Worker OCR/jobów gdy limity Vercel za małe
+
+
+================================================================================
+M01 — TOŻSAMOŚĆ, TENANCY, ROLE
+================================================================================
+M01.1. Konto SPÓŁKI = encja tenant (NIP, KRS, unikalne ID systemowe ≠ NIP).
+M01.2. PREZES — tworzony AUTOMATYCZNIE przy spółce; w swojej spółce ma uprawnienia
+       wszystkich ról pracowników; dodaje księgowego/magazyniera/inne.
+M01.3. ADMIN PLATFORMY — wszystko w CAŁYM systemie; bootstrap przez /panel;
+       kolejnych adminów tylko admin; push przy prośbie o księgowego.
+M01.4. KSIĘGOWY — osobne konto; tylko spółki sparowane po ID systemowym;
+       panel multi-company; To-Do; losowi freelancerzy.
+M01.5. MAGAZYNIER — osobne konto; Magazyn (+ opcjonalnie dokumenty sprzedaży MAG);
+       bez CIT/JPK/planu kont.
+M01.6. FREELANCER — osobne konto; flow w M20.
+M01.7. Happy-path klienta biura: prezes TYLKO wgrywa faktury, WB, dokumenty MAG;
+       reszta u księgowego (chyba że self-service księgowości).
+M01.8. Parowanie: spółka prosi admina (usługa 100 zł netto/h) LUB księgowy wpisuje
+       ID spółki. Dostęp do aplikacji darmowy; usługa biura płatna.
+M01.9. Izolacja tenantów obowiązkowa.
+M01.10. Testy: izolacja, bootstrap admina, auto-prezes, zaproszenia, eskalacja ról.
+
+
+================================================================================
+M02 — LANDING / CENNIK / KALKULATOR / BLOG / LEADY
+================================================================================
+M02.1. Zakładki: Biuro rachunkowe | Cennik | Kalkulator | Blog | Logowanie/Rejestracja.
+M02.2. Biuro: stock photo, karuzela opinii, info KSeF, benefity wplecione w treść
+       (nie ściana haseł), czat/kontakt, formularz z telefonem na końcu,
+       komunikat darmowy system vs płatna księgowość.
+M02.3. Cennik — 3 kafelki:
+       A) Sp. z o.o. (pierwsza): Uśpiona 249 | Starter 499 (10 dok.) | Growth 1499
+          (100) | Scale 4000 (500); nadlimit 9 zł/dok.; kadry 75 zł/prac./m-c.
+       B) Freelancer: opis + 2% (min. 10 zł).
+       C) Konsultacje: 100/30 min nierej. | 300 spółka | 200 freelancer (netto).
+M02.4. Kalkulator: suwak dok. 1–1000 + liczba pracowników → najniższy koszt
+       z rozbiciem (pakiet, nadlimit, kadry) + CTA telefon.
+M02.5. Blog: księgowość sp. z o.o., darmowość toola; AI Llama w chmurze płatne.
+M02.6. Testy: ceny kalkulatora, walidacja leada, Resend mock.
+
+
+================================================================================
+M03 — KARTOTEKA SPÓŁKI, KONTRAHENCI, KYC/AML
+================================================================================
+M03.1. Dane spółki: nazwa, NIP, REGON, KRS, adresy, US, ZUS, NRS, mikrorachunek,
+       rachunki, status VAT, flaga CIT estoński, PKD, rok podatkowy.
+M03.2. Kontrahenci + Biała Lista + VIES.
+M03.3. KYC/AML po NIP (5 kroków): GUS/KRS/CEIDG/Biała Lista → UBO/CRBR →
+       sankcje+PEP (UE/ONZ/OFAC/MSWiA) → ocena ryzyka → raport PDF (audit),
+       z uwzględnieniem GIIF jako kontekstu kontroli AML.
+M03.4. Testy: mock rejestrów, status VAT, raport AML.
+
+
+================================================================================
+M04 — DOKUMENTY ŹRÓDŁOWE I OCR
+================================================================================
+M04.1. Upload przez spółkę / mail do księgowego / upload w imieniu spółki.
+M04.2. OCR: Tesseract i/lub PaddleOCR; PDF z warstwą tekstową → pdf parser;
+       pipeline plik→tekst+XY→RegEx→JSON→UI weryfikacji (score, bez auto-księgowania).
+M04.3. Po NIP → GUS BIR1.
+M04.4. WB: preferowany MT940; parsery PDF per bank; każda transakcja osobno.
+M04.5. Testy: złoty zestaw faktur, trudne skany, MT940, duplikaty, poprawa ręczna.
+
+
+================================================================================
+M05 — KSeF
+================================================================================
+M05.1. Wysyłka sprzedaży, pobór zakupów, ID KSeF, statusy, potwierdzenia (gdy D2).
+M05.2. Od 2027: brak KSeF dla działalności nierejestrowanej — blokada/ostrzeżenie
+       wg typu podmiotu i daty obowiązywania reguły.
+M05.3. Paragony < 450 zł NIE są fakturami — osobna ewidencja, poza KSeF/JPK_FA.
+M05.4. Testy: środowisko testowe, idempotencja, reguły 2027 i 450.
+
+
+================================================================================
+M06 — BANKOWOŚĆ
+================================================================================
+M06.1. Wiele rachunków/banków/walut.
+M06.2. Import: pliki MT940/PDF (obowiązkowe) + Enable Banking (D3) później.
+M06.3. Saldo WB = konto 130 co do grosza; płatność ↔ faktura/zobowiązanie/pracownik.
+M06.4. Różnice kursowe: NBP z dnia poprzedzającego wystawienie vs kurs zapłaty.
+M06.5. Paczki przelewów: ZUS(NRS), US(mikrorachunek), PPK, PFRON, kontrahenci, płace.
+M06.6. Testy: duplikaty, uzgodnienie, waluty, linkowanie.
+
+
+================================================================================
+M07 — KASA
+================================================================================
+M07.1. KP, KW, raport kasowy RK; JPK_RK na żądanie.
+M07.2. Testy: bilans kasy, korekta, JPK_RK.
+
+
+================================================================================
+M08 — KSIĘGI HANDLOWE (RDZEŃ)
+================================================================================
+M08.1. Podwójny zapis Wn/Ma; dziennik; KG; PK; obrotówka.
+M08.2. Plan kont + znaczniki bilans/RZiS pod JPK_KR_PD.
+M08.3. Schematy dekretacji (faktura, WB, MAG, płace, amortyzacja) + poprawa ręczna.
+M08.4. Wynik bilansowy vs podatkowy (konto 860): niepodatkowe + NKUP.
+M08.5. Zamknięcie miesiąca/roku; okres zamknięty → tylko kontrolowana korekta/storno.
+M08.6. Zaokrąglenia podatków i składek wg reguł obowiązujących w okresie
+       (konfigurowalne, wersjonowane — nie „na sztywno”).
+M08.7. Testy: bilansowanie, storno, zamknięcie, audyt dokument↔KG, rok podatkowy.
+
+
+================================================================================
+M09 — ROZRACHUNKI
+================================================================================
+M09.1. Konta 2xx, wiekowanie, częściowe płatności, kompensaty.
+M09.2. Ulga za złe długi (VAT i CIT).
+M09.3. Testy: wiekowanie, ulga, niedopasowane płatności.
+
+
+================================================================================
+M10 — ŚRODKI TRWAŁE / WNiP / AMORTYZACJA
+================================================================================
+M10.1. Obiekty:
+       Środki trwałe: budynki użytkowe/budowle (BEZ amortyzacji podatkowej
+       mieszkalnych od 2023), maszyny, transport, wyposażenie, inwestycje
+       w obcych środkach trwałych.
+       WNiP: licencje/oprogramowanie, prawa autorskie, patenty/znaki, koszty
+       prac rozwojowych, wartość firmy (goodwill).
+M10.2. Klasyfikacja KŚT przy wprowadzaniu ST — wpływa na stawki i metody.
+M10.3. Metody: liniowa, degresywna, jednorazowa ≤10k, jednorazowa de minimis
+       (mali podatnicy / nowe firmy, grupy 3–8 KŚT, bez aut osobowych),
+       indywidualna (używane/ulepszone).
+M10.4. Auta — limity KUP wg daty wprowadzenia do ewidencji:
+       od 1.01.2026: 225k el./H2 | 150k <50g CO₂/km | 100k pozostałe;
+       przed końcem 2025: stare zasady (limit 150k).
+M10.5. Eksploatacja użytek mieszany: 75% KUP / 25% NKUP.
+M10.6. VAT-26: ewidencja zgłoszenia pojazdów; reguły odliczenia 50%/100% VAT;
+       ostrzeżenia przy konflikcie z kartoteką pojazdu (także pod LLM).
+M10.7. CIT estoński: auto mieszane → ukryty zysk (50% netto + 50% nieodliczonego VAT).
+M10.8. Miesięczne PK amortyzacyjne; JPK_ST_KR rocznie.
+M10.9. Testy: 5 metod, limity 2025 vs 2026, 75/25, VAT-26, ukryty zysk E-CIT, KŚT.
+
+
+================================================================================
+M11 — MAGAZYN (MVP KSIĘGOWY — ROZWINIĘTY)
+================================================================================
+M11.0. Zakres v1 = D4 (księgowy, nie BaseLinker).
+
+M11.1. Cel
+       Ewidencja ilości+wartości zapasów → KWS → księgi/CIT; JPK_MAG na żądanie.
+       Zasada: zatwierdzona operacja ma jednoznaczny wpływ na stan, wartość
+       i (gdy konfiguracja spółki wymaga) KG. Zakaz podwójnego księgowania.
+
+M11.2. Menu „Magazyny” — sekcje UI
+       1 pulpit 2 stany 3 kartoteki 4 dokumenty 5 partie i numery seryjne
+       6 rezerwacje/zamówienia 7 przyjęcia 8 wydania 9 MM 10 inwentaryzacja
+       11 korekty 12 import/eksport 13 wycena 14 powiązania z KG
+       15 raporty 16 historia/audyt 17 ustawienia
+       Widoczność wg roli (magazynier / prezes / księgowy).
+
+M11.3. Pulpit
+       Liczba indeksów/magazynów, ilość i wartość zapasów, below-min, rezerwacje,
+       blokady, dokumenty do zatwierdzenia/z błędem/nie w KG, ostatnie ruchy,
+       różnice inwentaryzacyjne, alerty dat ważności.
+       Filtry: spółka, magazyn, rodzaj, okres, status, kontrahent, osoba.
+
+M11.4. Kartoteka towaru
+       ID, SKU, nazwa, opis, kategoria, rodzaj, EAN/kreskowy, JM + przeliczniki,
+       domyślny magazyn/dostawca, VAT, konta KG (zapasy/koszt/przychod),
+       min/max, aktywny/nieaktywny.
+       Rodzaje: towary, materiały, produkty, półprodukty, produkcja w toku
+       (opcjonalnie), opakowania, części, inne.
+       Historia zmian kartoteki NIE zmienia zatwierdzonych dokumentów wstecz.
+
+M11.5. Wiele magazynów
+       Centralny, oddziały, sklepowe, materiałowe, wyrobów, wirtualne (w drodze).
+       MM tej samej spółki: bez przychodu/KWS; zachować wartość i historię.
+
+M11.6. Stany
+       Fizyczny, zarezerwowany, dostępny, w drodze, zablokowany, wartość,
+       średnia jdn., min/max, ostatni ruch.
+       Funkcje: search/filter/sort, historia, partie/serie, eksport, stan na dzień.
+
+M11.7. Dokumenty — wspólny nagłówek
+       Numer, spółka, magazyn(y), data operacji, data dokumentu, kontrahent,
+       status (roboczy→do akceptacji→zatwierdzony→zaksięgowany→anulowany/korekta),
+       pozycje (ilosc, cena, wartość, partia/seria), autor, timestamp, załączniki.
+
+M11.8. Typy dokumentów
+       PZ — przyjęcie zewnętrzne (+stan, wartość; link zamówienie/FV zakupu)
+       WZ — wydanie zewnętrzne (−stan; link FV sprzedaży / KSeF)
+       RW — rozchód wewnętrzny (−stan → koszt/produkcja)
+       MM — przesunięcie (−źródło +cel, bez KWS)
+       Zwroty / korekty ilościowo-wartościowe
+       Zamówienia/rezerwacje — nie muszą zmieniać stanu fizycznego do realizacji
+
+M11.9. Import
+       CSV/XLSX/API; mapowanie kolumn; dry-run; błędy/duplikaty; raport importu.
+       Ręczne wprowadzanie z zapisem roboczym.
+
+M11.10. Wycena
+        FIFO i/lub średnia ważona (konfiguracja spółki).
+        LIFO: NIE w v1 (nie stosować jako domyślnej dla PL CIT).
+        Koszty dodatkowe nabycia do wartości; korekty wyceny; ujemne stany
+        zablokowane (lub kontrolowany wyjątek z audytem).
+
+M11.11. Korekty / anulowanie
+        Korekta wskazuje dokument źródłowy, powód, autora; skutki w stanie i KG;
+        bez cichego „edit in place” zatwierdzonych w okresie zamkniętym.
+
+M11.12. Inwentaryzacja
+        Spis (magazyn/grupa), data, arkusze, ilości faktyczne (mobile/skaner opcjonalnie),
+        różnice → dokumenty korygujące + dekretacja niedoborów/nadwyżek.
+
+M11.13. Partie, numery seryjne, daty ważności
+        Włączane per asortyment; śledzenie na dokumentach; alerty expiry.
+
+M11.14. Rezerwacje i zamówienia
+        Rezerwacja zmniejsza dostępne; kontrola dostępności; link do WZ/FV.
+
+M11.15. Powiązania z fakturami / KSeF
+        Zakup: PZ↔FV zakupu↔KG; sprzedaż: WZ↔FV/KSeF↔KG; ID KSeF; antyduplikat.
+        CIT nie liczyć „tylko z WZ” — przez KG i reguły podatkowe.
+
+M11.16. Dekretacja
+        Reguły: typ dokumentu × magazyn × plan kont.
+        Przykłady: PZ Wn towary / Ma rozliczenie zakupu; WZ Wn KWS / Ma towary;
+        RW Wn koszt / Ma zapasy; MM bez wyniku.
+        Bilansowanie dekretów; idempotentne ponowienie; uzgodnienie MAG↔KG.
+
+M11.17. Raporty (komplet)
+        1 stan aktualny 2 stan na dzień 3 wartość na dzień 4 historia ruchów
+        5 karta magazynowa 6 przyjęcia 7 wydania 8 przesunięcia 9 zwroty
+        10 RW 11 rezerwacje 12 zamówienia otwarte 13 below-min 14 niedobory/nadwyżki
+        15 inwentaryzacja 16 zablokowane 17 partie/expiry 18 wycena FIFO/średnia
+        19 KWS 20 uzgodnienie z KG 21 nie zaksięgowane 22 błędy integracji
+        Eksport XLSX/CSV/druk.
+
+M11.18. JPK_MAG
+        Generator na żądanie; walidacja; historia plików; bez omijania KG przy podatkach.
+
+M11.19. Integracje MAG
+        Wewnętrzne: faktury, zakupy, sprzedaż, KG, rozrachunki, bank, KSeF.
+        Zewnętrzne v1: import plików + REST API (stany, dokumenty, statusy, korekty).
+        Subiekt/Shopify/BaseLinker = import/API, nie budowa ich funkcji.
+
+M11.20. Uprawnienia
+        Admin platformy; prezes; księgowy (schematy/KG); magazynier (wybrane magazyny).
+        Izolacja spółek; audit eksportów.
+
+M11.21. Okresy zamknięte
+        Po zamknięciu — tylko procedura korekty z decyzją i autorem.
+
+M11.22. Testy akceptacyjne MAG (min.)
+        T1 FIFO  T2 ujemny stan  T3 duplikat importu  T4 korekta PZ
+        T5 MM bez KWS  T6 inwentaryzacja  T7 okres zamknięty
+        T8 uzgodnienie KG  T9 izolacja spółek  T10 JPK_MAG
+        + raporty 1/3/20, partie/serie, rezerwacja→WZ.
+
+
+================================================================================
+M12 — PODATKI
+================================================================================
+M12.1. VAT + JPK_V7M/K do 25.; odliczenia (w tym 50% auto / VAT-26).
+M12.2. VAT OSS (e-commerce abroad): ewidencja, deklaracje, terminy, instrukcje.
+M12.3. WHT / import usług / nierezydenci: kalkulacja, cert. rezydencji, IFT, terminy.
+M12.4. CIT klasyczny: zaliczki, KUP/NKUP, RPD, CIT-8.
+M12.5. CIT estoński (flaga): bez kreatora zaliczek CIT-8; ukryte zyski; CIT-8E;
+       płynne przełączanie z skutkami dla historii.
+M12.6. PCC + silnik decyzji transakcyjnych.
+M12.7. Różnice kursowe (7xx).
+M12.8. Centralny silnik: reguły wersjonowane; stany: obowiązek / zwolnienie /
+       wymaga księgowego.
+M12.9. Testy: V7, OSS, WHT, CIT vs E-CIT, PCC, kursy, korekty deklaracji.
+
+
+================================================================================
+M13 — JPK + UPO
+================================================================================
+M13.1. Cykliczne: V7M/V7K; rocznie: KR_PD, ST_KR, SF.
+M13.2. Na żądanie: FA, WB, MAG, PK, RK, FA_RR, KR (legacy).
+M13.3. JPK_SF ≠ PK ≠ RK — wszystkie w systemie.
+M13.4. Walidacja, podpis gdy wymagany, UPO, retry bez duplikatów (wysyłka wg D2).
+M13.5. Testy: XML, XSD, mock bramki, UPO, korekta.
+
+
+================================================================================
+M14 — SPRAWOZDANIA FINANSOWE
+================================================================================
+M14.1. Bilans, RZiS, info dodatkowa → JPK_SF; proces podpisu zarządu/księgowego.
+M14.2. Testy: sumy bilansowe, mapowanie kont.
+
+
+================================================================================
+M15 — KADRY I PŁACE (ROZWINIĘTY)
+================================================================================
+M15.0. Parametry prawne wersjonowane datą (D5). Stawki poniżej = baseline do
+       konfiguracji, nie hardcode wieczny.
+
+M15.1. Kartoteka spółki (płacowa)
+       Nazwa, NIP, REGON, KRS, adres, US, mikrorachunek, NRS ZUS, banki,
+       stopa wypadkowa, status PPK/PFRON/ZFŚS, liczba etatów.
+
+M15.2. Kartoteka osoby
+       Dane ID, adres, US właściwy dla zamieszkania (PIT-11!), obywatelstwo,
+       daty, student/uczelnia, niepełnosprawność, tytuły ubezpieczeń,
+       zbieg tytułów, oświadczenia, historia umów.
+
+M15.3. Umowy
+       UoP, UZ, UoD, powołanie/zarząd, wspólnicy/współpracujący.
+       UoD: jeśli z własnym pracodawcą → ZUS jak od UoP; inaczej bez ZUS
+       + obowiązek RUD w 7 dni (gdy wymagane).
+       Kontrola: osoba na UoD nie może być „ukrytym” etatem bez reguł zbiegu.
+
+M15.4. MACIERZ RDZENIA (kolejność sprawdzania)
+       | Umowa | Kryterium           | ZUS społ. | Chorobowe | Zdrowotne | PIT        |
+       | UoP   | dowolny             | TAK       | TAK       | TAK       | 12/32%     |
+       | UoP   | wiek <26            | TAK       | TAK       | TAK       | 0% ulga*   |
+       | UZ    | student/uczeń <26   | NIE       | NIE       | NIE       | 0% ulga*   |
+       | UZ    | <26 bez studenta    | TAK       | dobrowolne| TAK       | 0% ulga*   |
+       | UZ    | >=26                | TAK**     | dobrowolne| TAK       | 12/32%     |
+       | UoD   | dowolny             | NIE***    | NIE       | NIE       | 12/32%**** |
+       * ulga dla młodych do limitu rocznego (parametr; baseline 85 528 zł)
+       ** chyba że zbieg tytułów zwalnia
+       *** TAK jeśli z własnym pracodawcą
+       **** KUP 20% lub 50% prawa autorskie
+       UoP: wiek/student NIE zwalnia z ZUS.
+
+M15.5. Oświadczenia / flagi wejściowe
+       1) PIT-2: kwota zmniejszająca 300/150/100 (UoP/UZ)
+       2) PPK: rezygnacja / zapis / obniżenie 0,5–2% (nisko zarabiający);
+          pracodawca baseline 1,5%; pracownik baseline 2%; autozapis + co 4 lata
+       3) Rezygnacja z KUP (250/300)
+       4) Dobrowolne chorobowe UZ 2,45%
+       5) ZCNA — zgłoszenie rodziny (bez wpływu na kwoty płacy)
+       6) Rezygnacja z ulgi dla młodych → start 12% zaliczki
+
+M15.6. Silnik płac (kolejność wyliczeń)
+       brutto → składki społ. prac. → podstawa zdrowotnej → zdrowotna →
+       KUP → podstawa PIT → zaliczka PIT (ulgi) → potrącenia → PPK prac. →
+       netto → składki pracodawcy → PPK pracodawcy → koszt zatrudnienia →
+       zobowiązania ZUS/US/PPK/PFRON.
+       Każdy składnik: flagi (PIT? ZUS? zdrowotna? PPK? minimum? kto płaci?
+       dekret? zaokrąglenie? korekta?).
+
+M15.7. Koszty pracodawcy (baseline przy wypadkowej 1,67%)
+       emerytalna 9,76% + rentowa 6,50% + wypadkowa (zmienna) + FP 2,45%
+       + FGŚP 0,10% ≈ ~20,48% brutto (gdy wszystkie należne).
+       FEP gdy dotyczy. Wyłączenia FP/FGŚP/FEP wg checklisty wyjątków.
+
+M15.8. ZUS — dokumenty
+       Zgłoszenia/wyrejestrowania, DRA, RCA, RSA, RPA, IWA (≥10 etatów średnio
+       w roku poprz. → do 31.01), RUD (dzieło, 7 dni).
+       Płatność: JEDEN przelew na NRS.
+       Kanał: Płatnik / ePłatnik / API gdy dostępne — credentials per spółka (D1).
+       NFZ: składka zdrowotna idzie przez ZUS; brak osobnego klucza NFZ w MVP.
+
+M15.9. PIT płatnika
+       Zaliczki miesięczne → mikrorachunek (do 20. dnia).
+       PIT-4R, PIT-11 (US pracownika!), PIT-8AR, IFT-1R/PIT-R gdy dotyczy.
+       Terminy: PIT-4R/8AR/11 do US do końca stycznia; PIT-11 dla osoby do końca lutego.
+       Korekty + UPO.
+
+M15.10. PPK
+        Instytucja finansowa spółki; plik XML/CSV; termin wpłat do 15. dnia;
+        wyjątki uczestnictwa wg checklisty.
+
+M15.11. PFRON
+        Próg: ≥25 etatów i wskaźnik niepełnosprawnych <6% → DEK-I-0 i wpłata
+        (termin ~20.); wyjątki wg prawa; credentials per spółka.
+
+M15.12. ZFŚS
+        Rejestr obowiązku utworzenia / prowadzenia dobrowolnego; odpisy;
+        dekretacja; nie mylić z PPK.
+
+M15.13. Czas pracy / urlopy / L4 / zasiłki / BHP
+        Ewidencja czasu, nadgodziny, odpoczynek; urlopy (wypoczynkowy i inne);
+        L4 i zasiłki (wpływ na podstawy); badania wstępne/okresowe/kontrolne;
+        skierowania; blokada dopuszczenia bez wymaganych badań gdy przepisy wymagają.
+        Minimalne wynagrodzenie: kontrola stawek/horarium vs parametry okresu.
+
+M15.14. Dokumentacja kadrowa
+        Umowy, aneksy, świadectwa, listy płac, paski, e-akta wg uprawnień.
+
+M15.15. Proces miesięczny (15 kroków)
+        1 dane 2 kompletność 3 brutto→netto 4 koszty pracodawcy 5 PPK/PFRON
+        6 listy/paski 7 dok. ZUS/PIT 8 walidacja 9 odbiorca+termin
+        10 wysyłka (D2) 11 potwierdzenia 12 przelewy 13 status płatności
+        14 dekretacja KG 15 raport braków.
+        Status przelewu: przygotowany / zatwierdzony / wysłany / wykonany / odrzucony.
+
+M15.16. Kalendarz (baseline; przesuwanie dni wolnych)
+        ZUS rozliczenia | ZUS | wg aktualnych przepisów (parametr; pilnować 15/20)
+        Zaliczki PIT | mikrorachunek | do 20. dnia
+        PPK | TFI | do 15. dnia
+        PFRON | PFRON | do 20. dnia
+        RUD | ZUS | 7 dni od umowy
+        PIT-11 US / podatnik | koniec I / koniec II
+        PIT-4R/8AR | koniec I
+        IFT-1R | ~koniec II
+        IWA | 31.01 gdy obowiązek
+
+M15.17. Dekretacja płac → KG
+        Brutto, skł. pracodawcy, zobowiązania pracownik/ZUS/US/PPK/PFRON,
+        potrącenia, wypłaty, korekty, świadczenia; uzgodnienie z WB.
+
+M15.18. Checklista wyjątków (każdy wyjątek = rekord reguły)
+        Kategorie min.: tytuł ZUS; wyłączenia podstawy; FP/FS; FGŚP; FEP;
+        zasiłki/urlopy a składki; ulgi PIT; wyjątki PPK; wyjątki PFRON;
+        minimum a podstawy.
+        Pola reguły: nazwa, artykuł, data od-do, warunki, dokumenty, wpływ
+        osobno na każdą składkę/PIT/PPK/PFRON, limit, zatwierdzenie odstępstwa,
+        historia, test regresji, ostrzeżenie przy braku dokumentów.
+
+M15.19. Panel księgowego (kadry)
+        To-Do per spółka/miesiąc; alerty braków; efektywność.
+
+M15.20. Testy akceptacyjne (min. 20)
+        1 UoP typowa 2 część etatu 3 premia/nadgodziny 4 L4 5 urlop rodzicielski
+        6 <26 UoP 7 student UZ 8 UZ zbieg 9 UoD+RUD 10 zarząd powołanie
+        11 wiele źródeł 12 ulga PIT 13 PPK on 14 PPK rezygnacja
+        15 limit rocznej podstawy 16 korekta miesiąca wstecz
+        17 rozwiązanie w trakcie miesiąca 18 odrzucenie ZUS
+        19 brak płatności w terminie 20 zmiana stawki w trakcie roku
+        + PFRON próg, ZFŚS, minimalna płaca, IWA, PIT-11 zły US (negatywny).
+
+
+================================================================================
+M16 — FORMALNOŚCI / KALENDARZ / PUSH
+================================================================================
+M16.1. Przy każdej operacji: gdzie / jak / do kiedy.
+M16.2. Kalendarz + push (termin −X, braki WB/FV, odrzucenie urzędu).
+M16.3. Testy: generowanie deadline’ów, przesunięcie weekendu.
+
+
+================================================================================
+M17 — FINANSOWANIE
+================================================================================
+M17.1. Pożyczki (w tym wspólnik/powiązane), harmonogram, odsetki, PCC.
+M17.2. Kredyty, leasing.
+M17.3. Dopłaty, podwyższenie kapitału, agio.
+M17.4. Darowizny, dotacje (skutki CIT/VAT osobno).
+M17.5. Testy: pożyczka+PCC, agio, dotacja+zwrot, KG.
+
+
+================================================================================
+M18 — INWESTYCJE
+================================================================================
+M18.1. Akcje, udziały, obligacje, bony, fundusze, ETF, lokaty, depozyty, FX;
+       pochodne i krypto = etapy późniejsze.
+M18.2. Zakup/sprzedaż, wycena, odsetki/kupony/dywidendy otrzymane, CIT kapitałowy,
+       PCC, rachunek maklerski.
+M18.3. Zakaz: wynik księgowy ≡ podatkowy.
+M18.4. Testy: prowizja, dywidenda PL/abroad, wycena ROY.
+
+
+================================================================================
+M19 — DYWIDENDY / WYPŁATY WSPÓLNIKÓW
+================================================================================
+M19.1. Proces: zysk→SF zatwierdzone→uchwała→kwoty→podatek/WHT→netto→przelew→
+       deklaracje→KG→archiwum.
+M19.2. Testy: OF, zagranica, korekta podatku.
+
+
+================================================================================
+M20 — FREELANCERZY
+================================================================================
+M20.1. Pro forma → płatność klienta → FV VAT biura.
+M20.2. Wypłata −2% (min. 10 zł) − zaliczka PIT.
+M20.3. Losowy przydział księgowemu (umowa, FV, RUD) + 3,50 zł netto/szt. + push.
+M20.4. Kontrola zbiegu z etatem w spółce.
+M20.5. Testy: min. 10 zł, PL/UE/poza UE, zbieg.
+
+
+================================================================================
+M21 — RAPORT INWESTORSKI SPÓŁKI
+================================================================================
+M21.1. Miesiąc/kwartał (w tym bieżący): wydatki, wpływy, przychód, dochód, VAT, CIT.
+M21.2. Wykresy + stopka z nazwą systemu.
+M21.3. Testy: zgodność z KG za zamknięty okres.
+
+
+================================================================================
+M22 — INTEGRACJE I MIGRACJE
+================================================================================
+M22.1. Banki: pliki + Enable Banking (D3); później GoCardless/Kontomatik.
+M22.2. Urzędy: KSeF, JPK/e-Deklaracje, ZUS, PPK, PFRON (credentials per spółka).
+M22.3. GUS BIR1, Biała Lista, VIES, CRBR, NBP.
+M22.4. Handel: REST + import EPP/XML/JPK (Subiekt, Shopify, BaseLinker).
+M22.5. Migracja: Comarch Optima, Symfonia, inne (wFirma = format importu jeśli
+       klient przyniesie eksport — nie budujemy ich klona).
+M22.6. Import: mapowanie, dry-run, raport, idempotencja.
+
+
+================================================================================
+M23 — PANEL KSIĘGOWEGO
+================================================================================
+M23.1. Lista spółek; To-Do miesiąca; kolejka OCR; efektywność; prowizje 3,50.
+M23.2. Docelowo 40–50 małych spółek / księgowy przy automacie OCR+bank.
+M23.3. Testy: widoczność, push, rozliczenie prowizji.
+
+
+================================================================================
+M24 — LLM (LLAMA)
+================================================================================
+M24.1. Wejście: ID reguły + fakty już policzone przez kod.
+M24.2. Wyjście: komunikat dla człowieka.
+M24.3. Zakaz liczenia / zmiany dekretów. Chmura LLM = płatna funkcja (cennik/blog).
+
+
+================================================================================
+M25 — BEZPIECZEŃSTWO I AUDYT
+================================================================================
+M25.1. Role, izolacja, 2FA (admin/księgowy obowiązkowe; prezes zalecane).
+M25.2. Sekrety tylko Vercel + encrypted per-tenant; klucze pub/priv podpisu nie w repo.
+M25.3. Audit log; backup Neon + restore test; retencja RODO.
+M25.4. Rate limit; anty-IDOR; env local/preview/prod.
+M25.5. Baza znormalizowana — unikać zbędnej redundancji danych transakcyjnych
+       (jedno źródło prawdy + projekcje/raporty).
+M25.6. Testy: IDOR, privilege escalation, sekrety w logach, restore.
+
+
+================================================================================
+M26 — PWA / OFFLINE / PUSH
+================================================================================
+M26.1. Manifest + service worker; instalacja na urządzeniu.
+M26.2. Offline v1: odczyt cache + kolejka uploadów MAG/OCR metadata; konflikt w UI.
+       Pełne księgowanie offline = NIE w v1.
+M26.3. Web Push VAPID: terminy, freelancery, błędy wysyłek, leady.
+M26.4. Testy: installability, push na subskrybenta testowego, sync kolejki.
+
+
+================================================================================
+M27 — TESTY (WARSTWA WSPÓLNA + PER MODUŁ)
+================================================================================
+M27.1. Piramida
+       - Unit: silniki (VAT, CIT, E-CIT, płace, FIFO, kursy, zaokrąglenia).
+       - Integration: DB + API + mocki KSeF/JPK/ZUS/bank/GUS.
+       - Acceptance: scenariusze z M11.22, M15.20 oraz lista poniżej.
+       - Security: M25.6.
+       - Regression: po każdej zmianie parametru prawnego.
+
+M27.2. Fixtures obowiązkowe
+       ≥2 spółki: CIT klasyczny + CIT estoński; VAT i nie-VAT;
+       różne księgowe; zestaw faktur/WB/MAG na pełny rok podatkowy.
+       Osobno: freelancer PL/UE/poza UE.
+
+M27.3. Testy globalne (min.)
+       G1 izolacja tenantów
+       G2 korekta w okresie otwartym i zamkniętym
+       G3 brak dokumentu źródłowego wykryty
+       G4 podwójne księgowanie wykryte
+       G5 uzgodnienie KG ↔ rejestry pomocnicze
+       G6 pełna ścieżka audytu wybranej transakcji
+       G7 self-service generuje JPK, wysyłka zablokowana bez credentials
+       G8 wysyłka z credentials + zapis UPO
+       G9 limity KSeF 2027 / paragon <450
+       G10 PWA install + push
+
+M27.4. Brama jakości
+       Moduł = done dopiero gdy jego testy z tej sekcji + testy własne przechodzą
+       na CI (GitHub Actions) dla main/preview.
+
+M27.5. Testy per moduł
+       Każdy M01–M26 ma własne bullet’y „Testy” w swojej sekcji — M27 ich nie
+       zastępuje, tylko spina i dodaje standardy.
+
+
+================================================================================
+KOREKTY (ZASADA GLOBALNA)
+================================================================================
+K.1. Dotyczy: ZUS, VAT, CIT/E-CIT, PPK, JPK, księgi, MAG, FV, WB, płace,
+     dywidendy, inwestycje, NFZ-składki (przez ZUS).
+K.2. Typy: edycja robocza, korekta, storno, korekta deklaracji, anulowanie.
+K.3. Meta: powód, autor, czas, link do oryginału, wpływ KG/podatki, ponowna wysyłka+UPO.
+
+
+================================================================================
+KLUCZE API / SEKRETY → VERCEL
+================================================================================
+Zasada: sekrety tylko Vercel env. Nigdy GitHub. Per-spółka = DB encrypted (D1).
+
+V1. DATABASE_URL (Neon pooled) — console.neon.tech
+V2. RESEND_API_KEY + EMAIL_FROM — resend.com + DNS domeny
+V3. AUTH_SECRET — openssl rand -base64 32
+V4. APP_URL — domena Vercel/custom
+V5. KSEF_TOKEN + KSEF_API — ksef.mf.gov.pl (TEST i PROD osobno); token też per NIP w DB
+V6. JPK/e-Deklaracje: URL bramki + klucz pub MF; cert spółek w DB (D1/D2)
+V7. GUS_BIR1_KEY — api.stat.gov.pl
+V8. Biała Lista / VIES / NBP — zwykle bez klucza (URL + cache)
+V9. CRBR/KRS/AML_PROVIDER_KEY — wg wybranego dostawcy; listy OFAC/UE/ONZ/MSWiA
+V10. ZUS/PFRON/PPK — NIE jeden globalny klucz; credentials per spółka w DB;
+     na Vercel tylko ZUS_ENV / endpointy
+V11. NFZ — brak osobnego klucza MVP (składki przez ZUS)
+V12. ENABLE_BANKING_CLIENT_ID/SECRET + REDIRECT_URL; tokeny OAuth per spółka w DB
+V13. VAPID_PUBLIC/PRIVATE + SUBJECT — npx web-push generate-vapid-keys
+V14. LLM_API_URL/KEY — opcjonalne
+V15. OCR_WORKER_URL/TOKEN — gdy osobny worker
+
+
+================================================================================
+ARCHITEKTURA
+================================================================================
+A.1. Next.js PWA (marketing + app shell ról) na Vercel.
+A.2. API z autoryzacją; company_id WYŁĄCZNIE z sesji.
+A.3. Neon multi-tenant; rozważyć RLS.
+A.4. Kolejka jobów: OCR, bank, wysyłki, przypomnienia.
+A.5. Storage plików PDF (Blob/S3/R2 — decyzja wdrożeniowa przy M04).
+A.6. Adaptery: KSeF, JPK, BankProvider, ZUS, GUS…
+A.7. Silniki domenowe deterministyczne + Llama tylko UX komunikatów.
+
+
+================================================================================
+STRUKTURA REPO (DOCZELONA)
+================================================================================
 /
-  app/
-    (marketing)/          # landing, cennik, kalkulator, blog, kontakt
-    (auth)/               # login, register, invite
-    (app)/                # zalogowana aplikacja
-      panel/              # admin
-      company/            # prezes / spółka
-      accountant/         # księgowy
-      warehouse/          # magazynier
-      freelancer/
-    api/                  # integracje + webhooks
-  modules/
-    accounting/
-    vat/
-    cit/
-    ksef/
-    jpk/
-    bank/
-    ocr/
-    payroll/
-    warehouse/
-    investments/
-    financing/
-    aml/
-    notifications/
-  db/
-    schema.sql / migrations/
-  tests/
-    unit/
-    integration/
-    acceptance/
-  docs/
-    wymagania.txt
-    api-keys.md           # skrót sekcji 35
-
-
-38. KOLEJNOŚĆ WDRAŻANIA ETAPÓW (PLAN REALIZACJI)
---------------------------------------------------------------------------------
-Zależności: nie buduj JPK_KR_PD zanim nie ma KG + dekretacji; nie buduj płac
-zanim nie ma kartoteki spółki i kalendarza obowiązków; OCR przed „szczęściem
-księgowego”, ale po uploadzie dokumentów.
-
-ETAP 0 — Fundament (refactor)
-  - Multi-tenant schema, role (admin/prezes/księgowy/magazynier/freelancer),
-    auth, seed admina, izolacja, design system (biały/niebieski).
-  - Przeniesienie istniejącego single-company do company_id.
-  - Testy: auth + izolacja.
-
-ETAP 1 — Marketing / leady
-  - Landing, cennik, kalkulator, blog, formularz+Resend, komunikat darmowy vs biuro.
-  - Testy: kalkulator, lead.
-
-ETAP 2 — Kartoteka spółki + kontrahenci + GUS/Biała Lista
-  - KYC/AML MVP (rejestry + raport PDF w wersji uproszczonej, potem pełna).
-
-ETAP 3 — Dokumenty + OCR MVP + kolejka weryfikacji
-  - Upload faktur/WB, OCR heurystyczny, poprawki ręczne.
-
-ETAP 4 — Faktury + KSeF + reguły 450 zł / 2027
-  - Refactor istniejących modułów faktur/KSeF.
-
-ETAP 5 — Bank (pliki MT940/PDF) + uzgodnienia + linkowanie płatności
-  - Dopiero potem aggregator PSD2.
-
-ETAP 6 — Księga handlowa + schematy dekretacji + obrotówka + PK/korekty
-  - Migracja/rozszerzenie obecnej logiki podatkowej.
-
-ETAP 7 — VAT + JPK_V7 + UPO
-ETAP 8 — CIT klasyczny + różnice KUP/NKUP + JPK_KR_PD (szkielet)
-ETAP 9 — CIT estoński + WHT + OSS
-ETAP 10 — Środki trwałe / amortyzacja / auta 2026 / JPK_ST_KR
-ETAP 11 — Magazyn MVP (stany, PZ/WZ/RW/MM, FIFO, dekretacja, testy MAG)
-ETAP 12 — JPK na żądanie (FA/WB/MAG/PK/RK) + SF
-ETAP 13 — Kadry i płace (silnik + ZUS + PIT) etapami: UoP → UZ → UoD → PPK → PFRON
-ETAP 14 — Freelancer flow + losowy przydział + prowizje księgowych
-ETAP 15 — Panel księgowego To-Do + efektywność + push/PWA
-ETAP 16 — Finansowanie + dywidendy
-ETAP 17 — Inwestycje
-ETAP 18 — Integracje handlowe (API/import) + migracje z Optimy/Symfonii
-ETAP 19 — LLM komunikaty
-ETAP 20 — Twarde testy roku podatkowego multi-company + hardening security
-
-Każdy etap kończy się: checklistą akceptacyjną, testami regresji, deploy na
-Vercel preview, wpisem braków prawnych.
-
-
-39. RYZYKA
---------------------------------------------------------------------------------
-R1. Zmiany prawa (JPK_KR_PD, KSeF, limity aut, ZUS) — mitigacja: reguły
-    wersjonowane + testy regresji + kalendarz monitoringu MF/ZUS.
-R2. Brak jednego „klucza API ZUS/NFZ” — model credentials per spółka;
-    bez tego automatyczna wysyłka nie ruszy.
-R3. Certyfikaty kwalifikowane / organizacja podpisów — ryzyko wdrożeniowe
-    nieprogramistyczne.
-R4. OCR heurystyczny myli nietypowe faktury — zawsze human-in-the-loop.
-R5. Zakres „magazyn jak BaseLinker” vs „magazyn dla księgowości” — trzymać
-    MVP księgowy; integracje zamiast budować kurierów.
-R6. Konflikt interesów: biura lubią Optimę — szansa to darmowy tool + usługa.
-R7. Limity Vercel na OCR/CPU — potrzebny worker.
-R8. Odpowiedzialność za self-service księgowość — regulamin, disclaimer,
-    brak auto-wysyłek bez świadomej akcji.
-R9. LLM halucynacje — twardy zakaz liczenia.
-R10. Złożoność płac/ZUS — największy koszt utrzymania; wymaga właściciela domeny.
-R11. Pojedynczy admin bootstrap — ryzyko utraty dostępu; potrzebne 2+ adminów ASAP.
-
-
-40. BRAKI W SPECYFIKACJI / DO USTALENIA PRZED KODEM
---------------------------------------------------------------------------------
-B1. Oficjalna nazwa produktu / domena / NIP biura na fakturach freelancera.
-B2. Czy self-service może WYSYŁAĆ JPK/KSeF bez biura, czy tylko generować pliki?
-B3. Docelowy aggregator bankowy (Enable vs GoCardless vs Kontomatik).
-B4. Czy LIFO jest w ogóle wymagane (dla PL CIT zwykle nie).
-B5. Szczegóły czatu na żywo (własny vs zewnętrzny widget).
-B6. Model przechowywania plików (Vercel Blob / S3 / R2).
-B7. Czy magazynier wystawia faktury sprzedaży, czy tylko WZ?
-B8. Polityka retencji AML i RODO (okresy).
-B9. Kto jest administratorem danych (biuro vs spółka klienta) — umowa powierzenia.
-B10. Czy „konto spółki” ma osobny login, czy tylko encja + loginy osób?
-     (W dokumencie przyjęto: encja spółki + osobne konta ludzi; do potwierdzenia.)
-B11. Stawki prowizji księgowych za freelancera — brutto/netto ZUS od 3,50?
-B12. Zakres OSS/WHT w MVP — pełne deklaracje czy najpierw ewidencja+checklist?
-B13. Podpis kwalifikowany: centralnie biuro (pełnomocnictwa) czy każdy prezes?
-B14. Działalność nierejestrowana / freelancer a KSeF 2027 — precyzyjne reguły UX.
-B15. Czy istnieje już produkcyjna baza Neon do migracji, czy stawiamy od zera?
-B16. Weryfikacja prawna WSZYSTKICH stawek/terminów przez doradcę podatkowego
-     przed produkcją (AI/spec nie zastępuje opinii prawnej).
-
-
-41. WARUNKI ODBIORU (DEFINITION OF DONE — PRODUKCJA)
---------------------------------------------------------------------------------
-- Multi-tenant + role działają i mają testy izolacji.
-- Landing komunikuje biuro + darmowy system + lead z telefonem.
-- Spółka może wgrać faktury/WB; OCR + weryfikacja; dekretacja; obrotówka się bilansuje.
-- JPK_V7 + ścieżka UPO na TEST przechodzi.
-- Magazyn MVP uzgadnia się z KG na testach FIFO.
-- Płace: co najmniej UoP + UZ student <26 + dzieło/RUD na testach.
-- Korekty działają bez cichego gubienia audytu.
-- Sekrety tylko na Vercel; brak sekretów w repo.
-- PWA instalowalna; push na testowym subskrybencie.
-- Regulamin self-service + zgody RODO.
-- Symulacja roku podatkowego dla ≥2 spółek (CIT klasyczny i estoński) bez rozjazdu KG↔deklaracje.
-
-
-42. MAPOWANIE ISTNIEJĄCEGO KODU → REFACTOR
---------------------------------------------------------------------------------
-Istnieje: app/faktury, vat, cit, koszty, api/ksef, api/jpk, lib/jpk.ts,
-lib/wyslij-ksef.ts, lib/magazyn.ts, db/schema.sql, Neon.
-Braki względem tej specyfikacji: multi-tenant/role, landing/cennik, OCR,
-bank PSD2, kadry, CIT estoński, WHT, OSS, pełny magazyn UI ról, PWA/push,
-freelancer, AML pełny, panel księgowego.
-Strategia: nie przepisywać generatorów JPK/KSeF od zera — owinąć je
-modułami i podpiąć company_id + uprawnienia.
+  app/(marketing) (auth) (app)/admin|company|accountant|warehouse|freelancer
+  app/api/
+  modules/{accounting,vat,cit,ksef,jpk,bank,ocr,payroll,warehouse,
+           investments,financing,aml,notifications}/
+  db/migrations/
+  tests/{unit,integration,acceptance,security}/
+  docs/wymagania.txt
 
 
 ================================================================================
-KONIEC SPECYFIKACJI WYMAGAŃ — CZEKAM NA ZGODĘ PRZED ROZPOCZĘCIEM PROGRAMOWANIA
+ETAPY REALIZACJI (kolejność)
+================================================================================
+E0  Fundament: schema multi-tenant, role M01, auth, design system, CI testów M27
+E1  M02 marketing/leady
+E2  M03 kartoteka + rejestry
+E3  M04 upload + OCR MVP
+E4  M05 faktury + KSeF + reguły 450/2027
+E5  M06 bank na plikach (+ później Enable Banking)
+E6  M07 kasa + M08 księgi + dekretacja + M09 rozrachunki
+E7  M12 VAT + M13 JPK_V7 + UPO
+E8  CIT klasyczny + szkielet JPK_KR_PD
+E9  CIT estoński + WHT + OSS
+E10 M10 środki trwałe / VAT-26 / JPK_ST_KR
+E11 M11 magazyn MVP + testy MAG
+E12 JPK na żądanie + M14 SF
+E13 M15 kadry etapami: UoP → UZ → UoD/RUD → PPK → PFRON/ZFŚS
+E14 M20 freelancer + przydziały
+E15 M23 panel księgowego + M16 + M26 push/PWA
+E16 M17 finansowanie + M19 dywidendy
+E17 M18 inwestycje
+E18 M22 integracje handlowe/migracje
+E19 M24 LLM
+E20 Twarde testy roku podatkowego + D5 weryfikacja prawna + hardening M25
+
+Każdy etap: testy → preview Vercel → checklist odbioru.
+
+
+================================================================================
+RYZYKA (aktualne; decyzje D1–D5 już je mitigują częściowo)
+================================================================================
+R1. Zmiany prawa → parametry wersjonowane + regresja + D5.
+R2. Credentials per spółka → UX wgrywania certów; bez tego tylko generowanie (D1/D2).
+R3. Organizacja podpisów kwalifikowanych (biuro vs prezes) — do umowy powierzenia.
+R4. OCR myli layouty → zawsze human-in-the-loop.
+R5. Presja na „magazyn jak BaseLinker” → trzymać D4.
+R6. Limity Vercel na OCR → worker.
+R7. Odpowiedzialność self-service → regulamin + brak cichego auto-send (D2).
+R8. LLM → zakaz liczenia (M24).
+R9. Złożoność płac → właściciel domeny + M15.18 + D5.
+R10. Utrata bootstrap admina → min. 2 adminów ASAP.
+
+
+================================================================================
+OTWARTE (nie blokują startu E0–E2; domknąć przed wysyłkami prod)
+================================================================================
+O1. Nazwa handlowa / domena / NIP biura na FV freelancera.
+O2. Storage plików: Vercel Blob vs R2/S3.
+O3. Czy magazynier wystawia FV sprzedaży, czy tylko WZ? (domyślnie: WZ+FV jeśli
+    nadane uprawnienie przez prezesa).
+O4. Retencja AML/RODO — okresy w umowie.
+O5. Administrator danych vs podmiot przetwarzający — umowa powierzenia.
+O6. Czy login „spółki” istnieje osobno, czy tylko encja+loginy osób?
+    (Przyjęte: encja spółki + loginy osób; prezes = pierwszy login).
+O7. Składki ZUS od wynagrodzenia 3,50 dla księgowego za freelancera — reguła HR biura.
+O8. Podpis: centralnie biuro na pełnomocnictwie vs każdy prezes — wybrać przy D5.
+
+
+================================================================================
+DEFINITION OF DONE — PRODUKCJA
+================================================================================
+- M01 role + izolacja na testach.
+- M02 komunikuje biuro + darmowy tool + lead z telefonem.
+- Spółka wgrywa FV/WB; OCR+weryfikacja; dekretacja; obrotówka się bilansuje.
+- JPK_V7 + UPO na TEST.
+- M11 uzgadnia MAG↔KG (FIFO) na testach.
+- M15: UoP + UZ student <26 + UoD/RUD na testach.
+- D2: generowanie bez credentials; wysyłka tylko ze świadomym Wyślij.
+- Korekty z audytem.
+- Sekrety tylko Vercel; PWA+push.
+- Regulamin self-service + RODO.
+- D5: weryfikacja prawna podpisana przed prod wysyłek.
+- Symulacja roku dla ≥2 spółek (CIT + E-CIT) bez rozjazdu KG↔deklaracje.
+
+
+================================================================================
+KONIEC WYMAGANIA.TXT REV 2 — GOTOWCE DO PLANU REALIZACJI / POTOM KOD OD ZERA
 ================================================================================
