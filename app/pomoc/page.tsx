@@ -16,7 +16,8 @@ export default function Pomoc() {
     <div className="mx-auto max-w-3xl space-y-6 px-4 py-8">
       <h1 className="font-serif text-4xl">Pomoc — jak używać systemu</h1>
       <p className="text-mosiadz">
-        Pełna instrukcja „dla debila”: plik <code>DOKUMENTACJA.md</code> w repozytorium (mapa wszystkich modułów).
+        Pełna instrukcja: <code>DOKUMENTACJA.md</code>. Scenariusz testowy spółki (WWW + UZ student):{" "}
+        <code>scenariuszDefault.md</code>.
       </p>
       <ol className="list-decimal space-y-3 pl-5 text-sm">
         <li>

@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 const MARKETING = ["/", "/cennik", "/kalkulator", "/kontakt", "/blog", "/logowanie", "/rejestracja", "/pomoc"];
+const ME_KEY = "ks_me_cache_v1";
 
 type Me = {
   zalogowany: boolean;
@@ -120,42 +121,93 @@ function AppShell({ children }: { children: React.ReactNode }) {
   const sciezka = usePathname();
   const router = useRouter();
   const [otwarte, setOtwarte] = useState(false);
-  const [me, setMe] = useState<Me | null>(null);
+  const [me, setMe] = useState<Me | null>(() => {
+    if (typeof window === "undefined") return null;
+    try {
+      const raw = sessionStorage.getItem(ME_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as Me;
+      return parsed.zalogowany ? parsed : null;
+    } catch {
+      return null;
+    }
+  });
+  const [laduje, setLaduje] = useState(!me?.zalogowany);
 
   useEffect(() => setOtwarte(false), [sciezka]);
 
-  useEffect(() => {
-    fetch("/api/auth/me")
-      .then((r) => r.json())
-      .then((d: Me) => {
+  const pobierzMe = useCallback(async () => {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 12000);
+    try {
+      const r = await fetch("/api/auth/me", { signal: ctrl.signal, cache: "no-store" });
+      const d = (await r.json()) as Me;
+      if (!d.zalogowany) {
+        sessionStorage.removeItem(ME_KEY);
         setMe(d);
-        if (!d.zalogowany) router.replace("/logowanie?next=" + encodeURIComponent(sciezka));
-      })
-      .catch(() => router.replace("/logowanie"));
-  }, [router, sciezka]);
+        router.replace("/logowanie?next=" + encodeURIComponent(sciezka));
+        return;
+      }
+      sessionStorage.setItem(ME_KEY, JSON.stringify(d));
+      setMe(d);
+    } catch {
+      if (!me?.zalogowany) router.replace("/logowanie");
+    } finally {
+      clearTimeout(t);
+      setLaduje(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- tylko raz przy mount; sciezka tylko do next=
+  }, [router]);
+
+  useEffect(() => {
+    void pobierzMe();
+  }, [pobierzMe]);
 
   const linki = useMemo(() => linkiDla(me?.uprawnienia, me?.sesja?.platformRole), [me]);
 
   async function wyloguj() {
+    sessionStorage.removeItem(ME_KEY);
     await fetch("/api/auth/logout", { method: "POST" });
     router.push("/");
   }
 
   async function przelacz(companyId: string) {
+    sessionStorage.removeItem(ME_KEY);
     await fetch("/api/auth/switch-company", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ companyId }),
     });
-    window.location.reload();
+    window.location.href = "/panel";
+  }
+
+  if (laduje && !me?.zalogowany) {
+    return (
+      <div className="grid min-h-screen place-items-center bg-gradient-to-b from-[#eef5ff] to-white px-4">
+        <div className="text-center">
+          <p className="font-serif text-3xl text-las">Biuro &amp; Księgi</p>
+          <p className="mt-3 text-sm text-mosiadz">Sprawdzam sesję… (max ~12 s)</p>
+          <div className="mx-auto mt-4 h-1 w-40 overflow-hidden rounded-full bg-linia">
+            <div className="h-full w-1/2 animate-pulse rounded-full bg-las" />
+          </div>
+          <Link href="/logowanie" className="mt-6 inline-block text-sm text-las underline">
+            Przejdź do logowania
+          </Link>
+        </div>
+      </div>
+    );
   }
 
   if (!me?.zalogowany) {
-    return <div className="grid min-h-screen place-items-center text-mosiadz">Logowanie…</div>;
+    return (
+      <div className="grid min-h-screen place-items-center text-mosiadz">
+        Przekierowanie do logowania…
+      </div>
+    );
   }
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-screen bg-[#f7faff]">
       <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-linia bg-white/95 px-4 py-3 backdrop-blur">
         <button type="button" aria-label="Menu" onClick={() => setOtwarte(true)} className="grid h-10 w-10 place-items-center rounded-lg border border-linia bg-karta">
           <span className="flex w-4 flex-col gap-1">
@@ -178,7 +230,7 @@ function AppShell({ children }: { children: React.ReactNode }) {
 
       {otwarte && <button type="button" aria-label="Zamknij menu" className="fixed inset-0 z-30 bg-atrament/30" onClick={() => setOtwarte(false)} />}
 
-      <nav className={`fixed left-0 top-0 z-40 flex h-full w-72 flex-col border-r border-linia bg-white p-5 transition-transform ${otwarte ? "translate-x-0" : "-translate-x-full"}`}>
+      <nav className={`fixed left-0 top-0 z-40 flex h-full w-72 flex-col border-r border-linia bg-white p-5 shadow-kartka transition-transform ${otwarte ? "translate-x-0" : "-translate-x-full"}`}>
         <p className="font-serif text-2xl text-las">Menu</p>
         <p className="mb-4 text-sm text-mosiadz">{me.sesja?.name}</p>
         {(me.companies?.length || 0) > 1 && (

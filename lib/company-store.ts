@@ -5,7 +5,6 @@
 import { promises as fs } from "fs";
 import path from "path";
 import { sqlKlient } from "./db";
-import { ensureSchema } from "./schema";
 
 export type Dekret = {
   id: string;
@@ -244,7 +243,7 @@ function plik(companyId: string) {
 }
 
 export async function wczytajModuly(companyId: string): Promise<CompanyModules> {
-  await ensureSchema();
+  // Plik lokalny — bez ensureSchema (nie blokuj Neon DDL na każdym GET /api/modules)
   try {
     const raw = await fs.readFile(plik(companyId), "utf8");
     return { ...puste(), ...JSON.parse(raw) };

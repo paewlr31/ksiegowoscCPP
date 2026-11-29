@@ -3,6 +3,7 @@
 Aplikacja webowa: **landing biura rachunkowego** + **pełny system księgowy / magazyn** dla spółek z o.o.
 
 - Instrukcja „dla debila”: **[DOKUMENTACJA.md](./DOKUMENTACJA.md)**
+- **Scenariusz default (CIT 9% / VAT 23% / UZ student):** **[scenariuszDefault.md](./scenariuszDefault.md)**
 - Specyfikacja: **[wymagania.txt](./wymagania.txt)**
 - Plan kursu C++ (osobny tor): **[plan-realizacji.txt](./plan-realizacji.txt)**
 

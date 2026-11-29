@@ -135,7 +135,6 @@ export async function aktualnaSesja(): Promise<SesjaKontekst | null> {
   let companyName: string | null = null;
   let companyRole: RolaSpolki | null = null;
 
-  const sql = sqlKlient();
   if (user.platform_role === "platform_admin" && companyId) {
     const c = await pobierzSpolke(companyId);
     if (c) {
@@ -144,12 +143,11 @@ export async function aktualnaSesja(): Promise<SesjaKontekst | null> {
       companyRole = "prezes";
     }
   } else if (companyId) {
-    const m = await membership(user.id, companyId);
+    const [m, c] = await Promise.all([membership(user.id, companyId), pobierzSpolke(companyId)]);
     if (!m) {
       companyId = null;
     } else {
       companyRole = m.role;
-      const c = await pobierzSpolke(companyId);
       if (c) {
         companyPublicId = c.public_id;
         companyName = c.name;
