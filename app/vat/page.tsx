@@ -27,6 +27,7 @@ export default function VatStrona() {
   const [wysylki, setWysylki] = useState<WysylkaJpk[]>([]);
   const [powod, setPowod] = useState("Korekta danych");
   const [korektaRecznie, setKorektaRecznie] = useState(false);
+  const [statusBramki, setStatusBramki] = useState("");
 
   useEffect(() => {
     const data = new Date();
@@ -235,10 +236,39 @@ export default function VatStrona() {
               <div className="mt-4 rounded-xl border border-las/40 bg-papier p-4">
                 <p className="text-sm text-atrament/70">Numer referencyjny {ostatnia.cel === 2 ? "korekty" : "złożenia"} za {nazwaOkresu}</p>
                 <p className="mt-1 break-all font-mono text-lg">{ostatnia.numerReferencyjny}</p>
-                <p className="mt-2 text-sm">To jest te 32 znaki. Wklej je na stronie statusu, żeby sprawdzić, czy bramka naprawdę przyjęła plik.</p>
-                <a className="mt-2 inline-block text-sm text-las underline" href={`https://e-mikrofirma.mf.gov.pl/jpk-client/status?referenceNumber=${ostatnia.numerReferencyjny}`} target="_blank" rel="noreferrer">
-                  Sprawdź status w Klient JPK_WEB
-                </a>
+                <p className="mt-2 text-sm">
+                  Wysyłka poszła na bramkę testową <strong>test-e-dokumenty.mf.gov.pl</strong> — nie na Klient JPK_WEB (e-mikrofirma). Tamten portal zawsze da błąd 300 dla tego numeru.
+                </p>
+                <div className="mt-3 flex flex-wrap gap-3">
+                  <a
+                    className="rounded-lg bg-las px-4 py-2 text-sm text-white"
+                    href={`https://test-e-dokumenty.mf.gov.pl/api/Storage/Status/${ostatnia.numerReferencyjny}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Otwórz status w bramce testowej MF
+                  </a>
+                  <button
+                    type="button"
+                    className="rounded-lg border border-linia px-4 py-2 text-sm"
+                    onClick={async () => {
+                      setStatusBramki("Sprawdzam…");
+                      const r = await fetch(`/api/jpk/status?numer=${encodeURIComponent(ostatnia.numerReferencyjny)}`);
+                      const d = await r.json();
+                      if (!r.ok) setStatusBramki(d.blad || "Nie sprawdzono.");
+                      else setStatusBramki(`Kod ${d.kod}: ${d.opis || "brak opisu"}${d.kod === 200 ? " — przyjęte." : ""}`);
+                    }}
+                  >
+                    Sprawdź status w aplikacji
+                  </button>
+                </div>
+                {statusBramki && <p className="mt-2 text-sm">{statusBramki}</p>}
+                <p className="mt-2 text-xs text-mosiadz">
+                  Link MF pokazuje JSON. Szukaj <code>&quot;Code&quot;: 200</code> = sukces. Swagger bramki:{" "}
+                  <a className="underline" href="https://test-e-dokumenty.mf.gov.pl" target="_blank" rel="noreferrer">
+                    test-e-dokumenty.mf.gov.pl
+                  </a>
+                </p>
               </div>
             )}
             {wysylka && <p className="mt-3 text-sm leading-relaxed">{wysylka}</p>}
@@ -310,7 +340,7 @@ export default function VatStrona() {
             <summary className="cursor-pointer font-medium">Gdzie złożyć i jak zapłacić</summary>
             <ol className="mt-4 list-decimal space-y-3 pl-5 text-sm leading-relaxed">
               <li>Kliknij „Wyślij JPK”. Program sam wysyła plik na testową bramkę. Swaggera nie otwierasz, tam nie ma formularza dla człowieka.</li>
-              <li>Jak bramka przyjmie plik, numer referencyjny zostaje na tej stronie. Ma 32 znaki i jest w UPO w polu NumerReferencyjny. Wklejasz go w Klient JPK_WEB, żeby zobaczyć status 200. Jak coś poprawisz po wysyłce, wyślij korektę, nie drugi raz zwykły plik.</li>
+              <li>Jak bramka przyjmie plik, numer referencyjny zostaje na tej stronie (32 znaki). Status sprawdzasz w bramce testowej test-e-dokumenty.mf.gov.pl (przycisk wyżej) albo w aplikacji — nie w Klient JPK_WEB / e-mikrofirma. Jak coś poprawisz po wysyłce, wyślij korektę.</li>
               <li>Termin złożenia i zapłaty: {formatDaty(termin)}. {poTerminie ? "Ten termin już minął." : zostalo === 0 ? "Termin jest dzisiaj." : `Zostało ${zostalo} dni.`}</li>
               <li>
                 {rozliczenie.vat > 0
