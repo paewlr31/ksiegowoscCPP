@@ -26,8 +26,13 @@ BRAMKI TESTOWE MF
 REPO
   GitHub publiczne + README + sekcja AI policy
 
-Boost (kryterium kursu C++ CLI) NIE jest podpięty w tym repo web.
-Tu weryfikujesz help komendą: npm run help
+BOOST / ALFA C++ (folder alfa/)
+  scripts\\build-alfa.cmd
+  alfa\\build\\Release\\ksiegowosc-alfa.exe --help
+  alfa\\build\\Release\\ksiegowosc-alfa.exe --demo
+  ctest --test-dir alfa\\build -C Release
+
+Boost: Program_options (--help) + Multiprecision (Money)
 `;
 
 console.log(tekst.trim());

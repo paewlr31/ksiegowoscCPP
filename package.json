@@ -7,7 +7,8 @@
     "start": "next start",
     "help": "node scripts/help.mjs",
     "test": "node scripts/run-tests.mjs",
-    "test:ksef": "node scripts/test-ksef-login.mjs"
+    "test:ksef": "node scripts/test-ksef-login.mjs",
+    "alfa:help": "node -e \"require('child_process').spawnSync('alfa/build/Release/ksiegowosc-alfa.exe',['--help'],{stdio:'inherit',shell:true})\""
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.0",

@@ -20,13 +20,21 @@ Otwórz http://localhost:3000
 
 ### Weryfikacja na prezentację (komendy)
 
-```bash
-npm run help      # pomoc w terminalu (widać opisy komend)
-npm test          # testy silnika VAT/CIT/dekret — exit 0 = zielone
-npm run test:ksef # opcjonalnie: live logowanie do KSeF api-test
+**Web (Node):**
+```bat
+npm run help
+npm test
 ```
 
-Help w przeglądarce: `/pomoc` · pełna instrukcja: `DOKUMENTACJA.md`
+**Alfa C++ + Boost** (folder `alfa/`):
+```bat
+scripts\build-alfa.cmd
+alfa\build\Release\ksiegowosc-alfa.exe --help
+alfa\build\Release\ksiegowosc-alfa.exe --demo
+ctest --test-dir alfa\build -C Release --output-on-failure
+```
+
+Help w przeglądarce: `/pomoc` · pełna instrukcja: `DOKUMENTACJA.md` · szczegóły C++: `alfa/README.md`
 
 **Admin bootstrap:** `admin@ksiegowosc.local` / `Admin123!`
 
