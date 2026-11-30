@@ -286,3 +286,19 @@ export async function patchModuly(
   await zapiszModuly(companyId, out);
   return out;
 }
+
+/** Wstaw / podmień dekret powiązany z dokumentem źródłowym (FV, koszt…). */
+export async function upsertDekretDokumentu(companyId: string, dekret: Dekret | null, dokumentId: string) {
+  if (!companyId) return;
+  await patchModuly(companyId, (m) => {
+    m.dekrety = m.dekrety.filter((d) => d.dokumentId !== dokumentId);
+    if (dekret) m.dekrety.unshift(dekret);
+  });
+}
+
+export async function usunDekretyDokumentu(companyId: string, dokumentId: string) {
+  if (!companyId || !dokumentId) return;
+  await patchModuly(companyId, (m) => {
+    m.dekrety = m.dekrety.filter((d) => d.dokumentId !== dokumentId);
+  });
+}

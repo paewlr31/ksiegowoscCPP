@@ -9,6 +9,7 @@ import { nowyJob } from "@/lib/engines/freelancer";
 import { generujObowiazki } from "@/lib/engines/kalendarz";
 import { amlPoNip } from "@/lib/engines/aml";
 import { bilansIRzs, nowyDekret, obrotowka, wiekowanieRozrachunkow } from "@/lib/engines/ledger";
+import { dekretZFaktury, dekretZKosztu } from "@/lib/engines/auto-dekret";
 import { wyliczPlace } from "@/lib/engines/payroll";
 import { wczytajBaze } from "@/lib/magazyn";
 
@@ -30,7 +31,24 @@ export async function GET(req: Request) {
       });
     }
     if (widok === "rozrachunki") return NextResponse.json(wiekowanieRozrachunkow(mod));
-    if (widok === "sprawozdanie") return NextResponse.json(bilansIRzs(mod));
+    if (widok === "sprawozdanie") {
+      const baza = await wczytajBaze(ctx.companyId);
+      const sf = bilansIRzs(mod);
+      const citStawka = baza.firma.cit === "mala" ? 0.09 : 0.19;
+      const podstawaCit = Math.max(0, sf.rzis.wynik);
+      return NextResponse.json({
+        ...sf,
+        firma: { nazwa: baza.firma.nazwa, cit: baza.firma.cit, platnikVat: baza.firma.platnikVat },
+        citSzacunek: {
+          stawka: citStawka * 100,
+          podstawa: Math.round(podstawaCit * 100) / 100,
+          podatek: Math.round(podstawaCit * citStawka * 100) / 100,
+        },
+        dekretyAuto: mod.dekrety.filter((d) => d.dokumentTyp === "FV" || d.dokumentTyp === "KOSZT").length,
+        faktury: baza.faktury.length,
+        koszty: baza.koszty.length,
+      });
+    }
     if (widok === "raport") {
       const baza = await wczytajBaze(ctx.companyId);
       const przychod = baza.faktury.reduce((s, f) => s + (f.netto || 0), 0);
@@ -526,6 +544,41 @@ export async function POST(req: Request) {
         if (o) o.status = status;
       });
       return NextResponse.json({ obowiazki: mod.obowiazki });
+    }
+
+    // —— SYNC FV/KOSZTY → KG ——
+    if (akcja === "sync_dekrety") {
+      const ctx = await readWrite("ledger.write");
+      if (!ctx.ok) return ctx.response;
+      const baza = await wczytajBaze(ctx.companyId);
+      let fv = 0;
+      let kosztyN = 0;
+      await patchModuly(ctx.companyId, (m) => {
+        // usuń stare auto-dekrety FV/KOSZT, zostaw ręczne / kasa / płace
+        m.dekrety = m.dekrety.filter((d) => d.dokumentTyp !== "FV" && d.dokumentTyp !== "KOSZT");
+        for (const f of baza.faktury) {
+          const d = dekretZFaktury(f);
+          if (d) {
+            m.dekrety.unshift(d);
+            fv += 1;
+          }
+        }
+        for (const k of baza.koszty) {
+          const d = dekretZKosztu(k);
+          if (d) {
+            m.dekrety.unshift(d);
+            kosztyN += 1;
+          }
+        }
+      });
+      const mod = await wczytajModuly(ctx.companyId);
+      return NextResponse.json({
+        ok: true,
+        fv,
+        koszty: kosztyN,
+        dekrety: mod.dekrety.length,
+        sprawozdanie: bilansIRzs(mod),
+      });
     }
 
     return NextResponse.json({ blad: `Nieznana akcja: ${akcja}` }, { status: 400 });

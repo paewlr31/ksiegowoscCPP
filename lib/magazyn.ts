@@ -5,6 +5,8 @@ import { firmaNaDzien } from "./podatki";
 import { domyslnaFirma, uzupelnijFirme, type Baza, type Faktura, type Firma, type Koszt, type WysylkaJpk } from "./typy";
 import { ensureSchema } from "./schema";
 import { pobierzSpolke, zapiszDaneSpolkiPlik } from "./auth";
+import { dekretZFaktury, dekretZKosztu } from "./engines/auto-dekret";
+import { upsertDekretDokumentu, usunDekretyDokumentu } from "./company-store";
 
 export { bazaWlaczona };
 
@@ -122,15 +124,16 @@ export async function zapiszKoszt(koszt: Koszt, companyId?: string | null): Prom
     const baza = await wczytajPlik();
     baza.koszty = [koszt, ...baza.koszty.filter((k) => k.id !== koszt.id)];
     await zapiszPlik(baza);
-    return;
+  } else {
+    if (!companyId) throw new Error("Brak companyId");
+    const json = JSON.stringify(koszt);
+    await sql`
+      insert into koszty (id, dane, utworzono, company_id)
+      values (${koszt.id}, ${json}::jsonb, ${koszt.utworzono}, ${companyId})
+      on conflict (id) do update set dane = excluded.dane, company_id = excluded.company_id
+    `;
   }
-  if (!companyId) throw new Error("Brak companyId");
-  const json = JSON.stringify(koszt);
-  await sql`
-    insert into koszty (id, dane, utworzono, company_id)
-    values (${koszt.id}, ${json}::jsonb, ${koszt.utworzono}, ${companyId})
-    on conflict (id) do update set dane = excluded.dane, company_id = excluded.company_id
-  `;
+  if (companyId) await upsertDekretDokumentu(companyId, dekretZKosztu(koszt), koszt.id);
 }
 
 export async function zapiszWysylke(wysylka: WysylkaJpk, companyId?: string | null): Promise<void> {
@@ -158,10 +161,9 @@ export async function usunKoszt(id: string, companyId?: string | null): Promise<
     const baza = await wczytajPlik();
     baza.koszty = baza.koszty.filter((k) => k.id !== id);
     await zapiszPlik(baza);
-    return;
-  }
-  if (companyId) await sql`delete from koszty where id = ${id} and company_id = ${companyId}`;
+  } else if (companyId) await sql`delete from koszty where id = ${id} and company_id = ${companyId}`;
   else await sql`delete from koszty where id = ${id}`;
+  if (companyId) await usunDekretyDokumentu(companyId, id);
 }
 
 export async function usunFakture(id: string, companyId?: string | null): Promise<void> {
@@ -171,10 +173,9 @@ export async function usunFakture(id: string, companyId?: string | null): Promis
     const baza = await wczytajPlik();
     baza.faktury = baza.faktury.filter((f) => f.id !== id);
     await zapiszPlik(baza);
-    return;
-  }
-  if (companyId) await sql`delete from faktury where id = ${id} and company_id = ${companyId}`;
+  } else if (companyId) await sql`delete from faktury where id = ${id} and company_id = ${companyId}`;
   else await sql`delete from faktury where id = ${id}`;
+  if (companyId) await usunDekretyDokumentu(companyId, id);
 }
 
 export async function zapiszFakture(faktura: Faktura, companyId?: string | null): Promise<void> {
@@ -184,13 +185,14 @@ export async function zapiszFakture(faktura: Faktura, companyId?: string | null)
     const baza = await wczytajPlik();
     baza.faktury = [faktura, ...baza.faktury.filter((f) => f.id !== faktura.id)];
     await zapiszPlik(baza);
-    return;
+  } else {
+    if (!companyId) throw new Error("Brak companyId");
+    const json = JSON.stringify(faktura);
+    await sql`
+      insert into faktury (id, dane, utworzono, company_id)
+      values (${faktura.id}, ${json}::jsonb, ${faktura.utworzono}, ${companyId})
+      on conflict (id) do update set dane = excluded.dane, company_id = excluded.company_id
+    `;
   }
-  if (!companyId) throw new Error("Brak companyId");
-  const json = JSON.stringify(faktura);
-  await sql`
-    insert into faktury (id, dane, utworzono, company_id)
-    values (${faktura.id}, ${json}::jsonb, ${faktura.utworzono}, ${companyId})
-    on conflict (id) do update set dane = excluded.dane, company_id = excluded.company_id
-  `;
+  if (companyId) await upsertDekretDokumentu(companyId, dekretZFaktury(faktura), faktura.id);
 }
