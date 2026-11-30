@@ -38,17 +38,22 @@ export default function FakturaStrona() {
     if (!faktura) return;
     setWysylka(true);
     setKomunikat("");
+    const forceNowyNumer = /duplikat/i.test(faktura.ksefStatus || komunikat || "");
     const odpowiedz = await fetch("/api/ksef", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: faktura.id }),
+      body: JSON.stringify({ id: faktura.id, forceNowyNumer }),
     });
     const dane = await odpowiedz.json();
     setWysylka(false);
-    if (!odpowiedz.ok) setKomunikat(dane.blad || "KSeF odrzucił fakturę.");
-    else {
+    if (!odpowiedz.ok) {
+      setKomunikat(dane.blad || "KSeF odrzucił fakturę.");
+      if (dane.faktura) {
+        setFaktury((prev) => prev.map((f) => (f.id === dane.faktura.id ? dane.faktura : f)));
+      }
+    } else {
       setKomunikat(dane.numer ? `Numer KSeF: ${dane.numer}` : dane.opis);
-      odswiez();
+      await odswiez();
     }
   }
 
@@ -121,8 +126,15 @@ export default function FakturaStrona() {
               <p className="mt-2 text-sm text-burak">{komunikat || faktura.ksefStatus}</p>
             )}
             <button type="button" onClick={wyslij} disabled={wysylka} className="mt-3 rounded-lg bg-las px-4 py-2 text-white disabled:opacity-50">
-              {wysylka ? "Wysyłam..." : "Wyślij do testowego KSeF"}
+              {wysylka
+                ? "Wysyłam... (może chwilę potrwać)"
+                : /duplikat/i.test(faktura.ksefStatus || komunikat || "")
+                  ? "Wyślij ponownie (nowy unikalny numer)"
+                  : "Wyślij do testowego KSeF"}
             </button>
+            <p className="mt-2 text-xs text-mosiadz">
+              NIP testowy 1111111111 jest wspólny — zwykłe FV/1/… często są już zajęte. Przy duplikacie nadajemy numer z timestampem.
+            </p>
           </div>
         )}
       </div>
