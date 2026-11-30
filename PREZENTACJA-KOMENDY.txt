@@ -104,12 +104,22 @@ Co robi: to samo co --demo, ale z Twoją nazwą (--company z Program_options)
 
 
 --------------------------------------------------------------------------------
-10. TESTY C++ (ctest) — dowód unit testów alfy
+10. TESTY — kilka komend (dużo scenariuszy)
 --------------------------------------------------------------------------------
+REM A) testy C++ szczegółowo (widać każdą linię OK):
+alfa\build\Release\alfa_tests.exe
+
+REM B) to samo przez ctest:
 ctest --test-dir alfa\build -C Release --output-on-failure
 
-Co robi: odpala alfa_tests.exe → „100% tests passed”
-Testuje: VAT, CIT, Money (Boost.Multiprecision)
+REM C) testy web / Node (VAT, dekret, 3×FV, rok, korekta):
+npm test
+
+Po zmianie testów C++ przebuduj:
+scripts\rebuild-alfa.cmd
+
+Scenariusze C++: VAT 23/8/5/0, korekty, CIT 9/19, Money Boost,
+dekret FV, 3×FV WWW, pakiet roku, koszt, demo WebShop.
 
 
 --------------------------------------------------------------------------------
