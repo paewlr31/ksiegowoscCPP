@@ -18,6 +18,16 @@ npm run dev
 
 Otwórz http://localhost:3000
 
+### Weryfikacja na prezentację (komendy)
+
+```bash
+npm run help      # pomoc w terminalu (widać opisy komend)
+npm test          # testy silnika VAT/CIT/dekret — exit 0 = zielone
+npm run test:ksef # opcjonalnie: live logowanie do KSeF api-test
+```
+
+Help w przeglądarce: `/pomoc` · pełna instrukcja: `DOKUMENTACJA.md`
+
 **Admin bootstrap:** `admin@ksiegowosc.local` / `Admin123!`
 
 ## Moduły (E2E)

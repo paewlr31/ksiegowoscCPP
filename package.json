@@ -4,7 +4,10 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start"
+    "start": "next start",
+    "help": "node scripts/help.mjs",
+    "test": "node scripts/run-tests.mjs",
+    "test:ksef": "node scripts/test-ksef-login.mjs"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.0",
