@@ -28,6 +28,25 @@ export default function VatStrona() {
   const [powod, setPowod] = useState("Korekta danych");
   const [korektaRecznie, setKorektaRecznie] = useState(false);
   const [statusBramki, setStatusBramki] = useState("");
+  const [statusKod, setStatusKod] = useState<number | null>(null);
+
+  function linkStatusMf(numer: string) {
+    return `https://test-e-dokumenty.mf.gov.pl/api/Storage/Status/${numer}`;
+  }
+
+  async function sprawdzStatus(numer: string) {
+    setStatusBramki("Sprawdzam w bramce MF…");
+    setStatusKod(null);
+    const r = await fetch(`/api/jpk/status?numer=${encodeURIComponent(numer)}`);
+    const d = await r.json();
+    if (!r.ok) {
+      setStatusBramki(d.blad || "Nie sprawdzono.");
+      return;
+    }
+    setStatusKod(Number(d.kod) || null);
+    setStatusBramki(`Kod ${d.kod}: ${d.opis || "brak opisu"}`);
+    if (d.upo) setUpo(d.upo);
+  }
 
   useEffect(() => {
     const data = new Date();
@@ -68,6 +87,13 @@ export default function VatStrona() {
   const historiaMiesiaca = wysylki.filter((w) => w.rok === rok && w.miesiac === miesiac && w.kod === 200);
   const cel = historiaMiesiaca.length > 0 || korektaRecznie ? 2 : 1;
   const ostatnia = historiaMiesiaca[0];
+  const przyjeteJpk = wysylki.filter((w) => w.kod === 200 && w.opis !== "VAT-UE");
+
+  useEffect(() => {
+    if (!ostatnia?.numerReferencyjny) return;
+    void sprawdzStatus(ostatnia.numerReferencyjny);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- tylko gdy zmienia się ostatnia wysyłka miesiąca
+  }, [ostatnia?.numerReferencyjny]);
 
   async function wyslij() {
     setTrwa(true);
@@ -96,13 +122,16 @@ export default function VatStrona() {
       dane = kolejny;
     }
     if (dane.kod === 200) {
-      setWysylka(`Bramka testowa przyjęła JPK za ${nazwaOkresu}. Numer referencyjny: ${dane.numerReferencyjny}. To nie jest prawdziwy urząd, przelewu z tego testu nie rób.`);
+      setWysylka(`Bramka testowa przyjęła JPK za ${nazwaOkresu}. Numer referencyjny: ${dane.numerReferencyjny}.`);
       setUpo(dane.upo || "");
+      setStatusKod(200);
+      setStatusBramki(`Kod 200: ${dane.opis || "przyjęte"}`);
       const historia = await fetch("/api/jpk/wysylki").then((r) => r.json());
       setWysylki(Array.isArray(historia) ? historia : []);
     } else {
       setWysylka(dane.opis || dane.blad || `Bramka zwróciła kod ${dane.kod}. Numer ${dane.numerReferencyjny || ""}.`);
       setUpo("");
+      setStatusKod(Number(dane.kod) || null);
     }
     setTrwa(false);
   }
@@ -233,51 +262,48 @@ export default function VatStrona() {
               )}
             </div>
             {ostatnia && (
-              <div className="mt-4 rounded-xl border border-las/40 bg-papier p-4">
-                <p className="text-sm text-atrament/70">Numer referencyjny {ostatnia.cel === 2 ? "korekty" : "złożenia"} za {nazwaOkresu}</p>
-                <p className="mt-1 break-all font-mono text-lg">{ostatnia.numerReferencyjny}</p>
-                <p className="mt-2 text-sm">
-                  Wysyłka poszła na bramkę testową <strong>test-e-dokumenty.mf.gov.pl</strong> — nie na Klient JPK_WEB (e-mikrofirma). Tamten portal zawsze da błąd 300 dla tego numeru.
+              <div className={`mt-4 rounded-2xl border p-4 ${(statusKod === 200 || potwierdzenie?.przyjeto) ? "border-las/40 bg-las/5" : "border-linia bg-papier"}`}>
+                <p className="font-medium text-las">
+                  {(statusKod === 200 || potwierdzenie?.przyjeto)
+                    ? "Tak — to JPK jest w testowej bramce MF (jak faktura w KSeF)."
+                    : "Mamy numer referencyjny — sprawdzam potwierdzenie w bramce…"}
                 </p>
-                <div className="mt-3 flex flex-wrap gap-3">
+                <p className="mt-2 text-sm">
+                  {ostatnia.cel === 2 ? "Korekta" : "Złożenie"} za {nazwaOkresu}
+                </p>
+                <p className="mt-1 break-all font-mono text-sm">{ostatnia.numerReferencyjny}</p>
+                {statusBramki && <p className="mt-2 text-sm">{statusBramki}</p>}
+                <div className="mt-3 flex flex-wrap gap-2">
                   <a
                     className="rounded-lg bg-las px-4 py-2 text-sm text-white"
-                    href={`https://test-e-dokumenty.mf.gov.pl/api/Storage/Status/${ostatnia.numerReferencyjny}`}
+                    href={linkStatusMf(ostatnia.numerReferencyjny)}
                     target="_blank"
                     rel="noreferrer"
                   >
-                    Otwórz status w bramce testowej MF
+                    Potwierdzenie MF (JSON status)
                   </a>
-                  <button
-                    type="button"
-                    className="rounded-lg border border-linia px-4 py-2 text-sm"
-                    onClick={async () => {
-                      setStatusBramki("Sprawdzam…");
-                      const r = await fetch(`/api/jpk/status?numer=${encodeURIComponent(ostatnia.numerReferencyjny)}`);
-                      const d = await r.json();
-                      if (!r.ok) setStatusBramki(d.blad || "Nie sprawdzono.");
-                      else setStatusBramki(`Kod ${d.kod}: ${d.opis || "brak opisu"}${d.kod === 200 ? " — przyjęte." : ""}`);
-                    }}
-                  >
-                    Sprawdź status w aplikacji
+                  <button type="button" className="rounded-lg border border-linia px-4 py-2 text-sm" onClick={() => sprawdzStatus(ostatnia.numerReferencyjny)}>
+                    Odśwież status
                   </button>
+                  {upo && (
+                    <button type="button" className="rounded-lg border border-linia px-4 py-2 text-sm" onClick={pobierzUpo}>
+                      Pobierz UPO
+                    </button>
+                  )}
                 </div>
-                {statusBramki && <p className="mt-2 text-sm">{statusBramki}</p>}
-                <p className="mt-2 text-xs text-mosiadz">
-                  Link MF pokazuje JSON. Szukaj <code>&quot;Code&quot;: 200</code> = sukces. Swagger bramki:{" "}
-                  <a className="underline" href="https://test-e-dokumenty.mf.gov.pl" target="_blank" rel="noreferrer">
-                    test-e-dokumenty.mf.gov.pl
-                  </a>
+                <p className="mt-3 text-xs text-mosiadz">
+                  Rządowa bramka testowa JPK nie ma ładnej strony jak KSeF (ap-test). Potwierdzenie = status API{" "}
+                  <code className="rounded bg-white px-1">Code 200</code> + UPO poniżej. Nie używaj e-mikrofirma / Klient JPK_WEB — to inny system (błąd 300).
                 </p>
               </div>
             )}
             {wysylka && <p className="mt-3 text-sm leading-relaxed">{wysylka}</p>}
             {potwierdzenie && (
-              <div className="mt-4 rounded-xl border border-las/30 bg-papier p-4 text-sm">
-                <p className="font-medium">{potwierdzenie.przyjeto ? "Bramka przyjęła plik." : "Bramka nie przyjęła pliku."}</p>
+              <div className="mt-4 rounded-2xl border border-las/40 bg-las/5 p-4 text-sm">
+                <p className="font-medium text-las">UPO — urzędowe potwierdzenie (test)</p>
                 <dl className="mt-3 grid gap-2 sm:grid-cols-2">
                   <div><dt className="text-atrament/60">Kto przyjął</dt><dd>{potwierdzenie.kto}</dd></div>
-                  <div className="sm:col-span-2"><dt className="text-atrament/60">Numer referencyjny, 32 znaki</dt><dd className="break-all font-mono text-base">{potwierdzenie.numer}</dd></div>
+                  <div className="sm:col-span-2"><dt className="text-atrament/60">Numer referencyjny</dt><dd className="break-all font-mono text-base">{potwierdzenie.numer}</dd></div>
                   <div><dt className="text-atrament/60">Formularz</dt><dd>{potwierdzenie.formularz}</dd></div>
                   <div><dt className="text-atrament/60">Okres</dt><dd>{potwierdzenie.miesiac.padStart(2, "0")}.{potwierdzenie.rok}</dd></div>
                   <div><dt className="text-atrament/60">NIP</dt><dd>{potwierdzenie.nip}</dd></div>
@@ -285,9 +311,36 @@ export default function VatStrona() {
                   <div><dt className="text-atrament/60">Wpłynęło</dt><dd>{formatujWplyw(potwierdzenie.data)}</dd></div>
                   <div><dt className="text-atrament/60">Cel</dt><dd>{potwierdzenie.cel}</dd></div>
                 </dl>
+                {potwierdzenie.numer && (
+                  <a className="mt-3 inline-block text-sm text-las underline" href={linkStatusMf(potwierdzenie.numer)} target="_blank" rel="noreferrer">
+                    Otwórz to potwierdzenie w bramce MF →
+                  </a>
+                )}
               </div>
             )}
             {upo && !potwierdzenie && <p className="mt-3 text-sm text-burak">Tego XML-a nie da się przeczytać jako UPO.</p>}
+
+            {przyjeteJpk.length > 0 && (
+              <div className="mt-4 rounded-2xl border border-linia bg-white p-4">
+                <p className="font-medium">Historia — JPK już przyjęte (jak lista faktur w KSeF)</p>
+                <ul className="mt-3 space-y-2 text-sm">
+                  {przyjeteJpk.slice(0, 12).map((w) => (
+                    <li key={w.id} className="rounded-lg border border-linia px-3 py-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span>
+                          {String(w.miesiac).padStart(2, "0")}.{w.rok}
+                          {w.cel === 2 ? " · korekta" : " · złożenie"} · kod {w.kod}
+                        </span>
+                        <a className="text-las underline" href={linkStatusMf(w.numerReferencyjny)} target="_blank" rel="noreferrer">
+                          Potwierdzenie MF
+                        </a>
+                      </div>
+                      <p className="mt-1 break-all font-mono text-xs text-mosiadz">{w.numerReferencyjny}</p>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             {!firma?.nip && <p className="mt-2 text-sm text-burak">W danych firmy nie ma NIP. Dopisz go, zanim wyślesz plik.</p>}
             {!firma?.kodUrzedu && <p className="mt-1 text-sm text-burak">W danych firmy nie ma kodu urzędu. Bez niego bramka pliku nie przyjmie.</p>}
             {rozliczenie.importUe.length > 0 && (
