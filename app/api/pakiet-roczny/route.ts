@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
 import { wymagajKontekstu } from "@/lib/api-guard";
-import { wczytajModuly, patchModuly } from "@/lib/company-store";
 import { bilansIRzs } from "@/lib/engines/ledger";
-import { dekretZFaktury, dekretZKosztu } from "@/lib/engines/auto-dekret";
+import { syncDekretyZDokumentow } from "@/lib/engines/sync-dekrety";
 import {
   generujChecklisteRoczna,
   generujCit8Notatke,
@@ -18,19 +17,7 @@ export const dynamic = "force-dynamic";
 
 async function zbierzDane(companyId: string, rok: number): Promise<DaneRoczne> {
   const baza = await wczytajBaze(companyId);
-  // upewnij się, że FV/koszty są w KG
-  await patchModuly(companyId, (m) => {
-    m.dekrety = m.dekrety.filter((d) => d.dokumentTyp !== "FV" && d.dokumentTyp !== "KOSZT");
-    for (const f of baza.faktury) {
-      const d = dekretZFaktury(f);
-      if (d) m.dekrety.unshift(d);
-    }
-    for (const k of baza.koszty) {
-      const d = dekretZKosztu(k);
-      if (d) m.dekrety.unshift(d);
-    }
-  });
-  const mod = await wczytajModuly(companyId);
+  const { mod } = await syncDekretyZDokumentow(companyId);
   const sf = bilansIRzs(mod);
   const citStawka = baza.firma.cit === "mala" ? 9 : 19;
   const podstawa = Math.max(0, sf.rzis.wynik);

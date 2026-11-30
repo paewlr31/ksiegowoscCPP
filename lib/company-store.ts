@@ -242,20 +242,51 @@ function plik(companyId: string) {
   return path.join(process.cwd(), ".data", "modules", `${companyId}.json`);
 }
 
+function zParsowanych(dane: unknown): CompanyModules {
+  const raw = typeof dane === "string" ? JSON.parse(dane) : dane;
+  return { ...puste(), ...(raw as CompanyModules) };
+}
+
 export async function wczytajModuly(companyId: string): Promise<CompanyModules> {
-  // Plik lokalny — bez ensureSchema (nie blokuj Neon DDL na każdym GET /api/modules)
+  // Neon najpierw (Vercel nie ma trwałego dysku) — bez tego księgi zawsze = 0
+  try {
+    const sql = sqlKlient();
+    if (sql) {
+      const rows = await sql`
+        select dane from company_modules where company_id = ${companyId} limit 1
+      `;
+      if (rows[0]?.dane != null) {
+        const out = zParsowanych(rows[0].dane);
+        try {
+          await fs.mkdir(path.dirname(plik(companyId)), { recursive: true });
+          await fs.writeFile(plik(companyId), JSON.stringify(out, null, 2), "utf8");
+        } catch {
+          /* cache lokalny opcjonalny */
+        }
+        return out;
+      }
+    }
+  } catch {
+    /* fallback do pliku */
+  }
   try {
     const raw = await fs.readFile(plik(companyId), "utf8");
-    return { ...puste(), ...JSON.parse(raw) };
+    return zParsowanych(raw);
   } catch {
     return puste();
   }
 }
 
 export async function zapiszModuly(companyId: string, data: CompanyModules): Promise<void> {
-  await fs.mkdir(path.dirname(plik(companyId)), { recursive: true });
-  await fs.writeFile(plik(companyId), JSON.stringify(data, null, 2), "utf8");
-  // best-effort Neon mirror
+  const json = JSON.stringify(data, null, 2);
+  // lokalny cache (dev)
+  try {
+    await fs.mkdir(path.dirname(plik(companyId)), { recursive: true });
+    await fs.writeFile(plik(companyId), json, "utf8");
+  } catch {
+    /* Vercel RO filesystem — OK, Neon jest źródłem prawdy */
+  }
+  // Neon = źródło prawdy w produkcji
   try {
     const sql = sqlKlient();
     if (!sql) return;
@@ -266,14 +297,14 @@ export async function zapiszModuly(companyId: string, data: CompanyModules): Pro
         updated_at timestamptz not null default now()
       )
     `;
-    const json = JSON.stringify(data);
+    const payload = JSON.stringify(data);
     await sql`
       insert into company_modules (company_id, dane)
-      values (${companyId}, ${json}::jsonb)
+      values (${companyId}, ${payload}::jsonb)
       on conflict (company_id) do update set dane = excluded.dane, updated_at = now()
     `;
   } catch {
-    /* ignore */
+    /* ignore — plik lokalny i tak jest */
   }
 }
 

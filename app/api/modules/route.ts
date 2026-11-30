@@ -9,7 +9,7 @@ import { nowyJob } from "@/lib/engines/freelancer";
 import { generujObowiazki } from "@/lib/engines/kalendarz";
 import { amlPoNip } from "@/lib/engines/aml";
 import { bilansIRzs, nowyDekret, obrotowka, wiekowanieRozrachunkow } from "@/lib/engines/ledger";
-import { dekretZFaktury, dekretZKosztu } from "@/lib/engines/auto-dekret";
+import { syncDekretyZDokumentow } from "@/lib/engines/sync-dekrety";
 import { wyliczPlace } from "@/lib/engines/payroll";
 import { wczytajBaze } from "@/lib/magazyn";
 
@@ -21,13 +21,19 @@ export async function GET(req: Request) {
     if (!ctx.ok) return ctx.response;
     const url = new URL(req.url);
     const widok = url.searchParams.get("widok") || "all";
-    const mod = await wczytajModuly(ctx.companyId);
+    // Księgi zawsze doganiają FV/koszty (Vercel + stare dane bez dekretów)
+    const synced =
+      widok === "obrotowka" || widok === "sprawozdanie" || widok === "raport"
+        ? await syncDekretyZDokumentow(ctx.companyId)
+        : null;
+    const mod = synced?.mod ?? (await wczytajModuly(ctx.companyId));
 
     if (widok === "obrotowka") {
       return NextResponse.json({
         obrotowka: obrotowka(mod, url.searchParams.get("od") || undefined, url.searchParams.get("do") || undefined),
         dekrety: mod.dekrety,
         planKont: mod.planKont,
+        sync: synced ? { fv: synced.fv, koszty: synced.koszty } : undefined,
       });
     }
     if (widok === "rozrachunki") return NextResponse.json(wiekowanieRozrachunkow(mod));
@@ -47,6 +53,14 @@ export async function GET(req: Request) {
         dekretyAuto: mod.dekrety.filter((d) => d.dokumentTyp === "FV" || d.dokumentTyp === "KOSZT").length,
         faktury: baza.faktury.length,
         koszty: baza.koszty.length,
+        sync: synced ? { fv: synced.fv, koszty: synced.koszty } : undefined,
+        podgladUchwaly: {
+          przychody: sf.rzis.przychody,
+          koszty: sf.rzis.koszty,
+          wynik: sf.rzis.wynik,
+          aktywa: sf.bilans.aktywaRazem,
+          cit: Math.round(podstawaCit * citStawka * 100) / 100,
+        },
       });
     }
     if (widok === "raport") {
@@ -550,32 +564,11 @@ export async function POST(req: Request) {
     if (akcja === "sync_dekrety") {
       const ctx = await readWrite("ledger.write");
       if (!ctx.ok) return ctx.response;
-      const baza = await wczytajBaze(ctx.companyId);
-      let fv = 0;
-      let kosztyN = 0;
-      await patchModuly(ctx.companyId, (m) => {
-        // usuń stare auto-dekrety FV/KOSZT, zostaw ręczne / kasa / płace
-        m.dekrety = m.dekrety.filter((d) => d.dokumentTyp !== "FV" && d.dokumentTyp !== "KOSZT");
-        for (const f of baza.faktury) {
-          const d = dekretZFaktury(f);
-          if (d) {
-            m.dekrety.unshift(d);
-            fv += 1;
-          }
-        }
-        for (const k of baza.koszty) {
-          const d = dekretZKosztu(k);
-          if (d) {
-            m.dekrety.unshift(d);
-            kosztyN += 1;
-          }
-        }
-      });
-      const mod = await wczytajModuly(ctx.companyId);
+      const { mod, fv, koszty } = await syncDekretyZDokumentow(ctx.companyId);
       return NextResponse.json({
         ok: true,
         fv,
-        koszty: kosztyN,
+        koszty,
         dekrety: mod.dekrety.length,
         sprawozdanie: bilansIRzs(mod),
       });

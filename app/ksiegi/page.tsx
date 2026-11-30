@@ -1,31 +1,68 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { Alerty, Pole, Sekcja, useModuly, useMountOdswiez } from "@/components/ModulForm";
 
 export default function KsiegiPage() {
-  const { dane, blad, msg, loading, odswiez, akcja } = useModuly();
+  const { dane, blad, msg, setMsg, loading, odswiez, akcja, setBlad } = useModuly();
   const [data, setData] = useState(new Date().toISOString().slice(0, 10));
   const [opis, setOpis] = useState("");
   const [kontoWn, setKontoWn] = useState("400");
   const [kontoMa, setKontoMa] = useState("210");
   const [kwota, setKwota] = useState(100);
   const [okres, setOkres] = useState(new Date().toISOString().slice(0, 7));
+  const [syncInfo, setSyncInfo] = useState("");
 
   useMountOdswiez(odswiez, "obrotowka");
 
   const obrotowka = (dane?.obrotowka as { konto: string; nazwa: string; wn: number; ma: number; saldoWn: number; saldoMa: number }[]) || [];
   const dekrety = (dane?.dekrety as { id: string; data: string; opis: string; wn: { konto: string; kwota: number }[]; ma: { konto: string; kwota: number }[] }[]) || [];
+  const sync = dane?.sync as { fv?: number; koszty?: number } | undefined;
+
+  async function syncFv() {
+    setBlad("");
+    setSyncInfo("Przeksięgowuję…");
+    const r = await akcja({ akcja: "sync_dekrety" }, "obrotowka");
+    if (r && (r as { ok?: boolean }).ok) {
+      const x = r as { fv: number; koszty: number };
+      setSyncInfo(`Zaksięgowano ${x.fv} FV + ${x.koszty} kosztów.`);
+      setMsg("Księgi zsynchronizowane z fakturami.");
+    } else setSyncInfo("");
+  }
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="font-serif text-4xl">Księgi handlowe</h1>
-        <p className="mt-1 text-sm text-mosiadz">Podwójny zapis Wn/Ma, dziennik, obrotówka, zamknięcie okresu (M08).</p>
+        <p className="mt-1 text-sm text-mosiadz">
+          FV i koszty wpadają tu automatycznie (Wn/Ma). Wejście na stronę samo dogania dekrety.
+        </p>
       </div>
-      <Alerty blad={blad} msg={msg} />
+      <Alerty blad={blad} msg={msg || syncInfo} />
 
-      <Sekcja tytul="Nowy dekret (PK/KG)" opis="Suma Wn musi równać się Ma.">
+      <Sekcja tytul="Auto z faktur" opis="Jeśli dziennik pusty mimo FV — jeden klik.">
+        <p className="text-sm text-mosiadz">
+          Ostatni sync przy odczycie: {sync?.fv ?? "—"} FV · {sync?.koszty ?? "—"} kosztów · dekretów w dzienniku:{" "}
+          {dekrety.length}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="rounded-lg bg-las px-4 py-2 text-white" onClick={syncFv}>
+            Przeksięguj FV + koszty
+          </button>
+          <button type="button" className="rounded-lg border border-linia px-4 py-2" onClick={() => odswiez("obrotowka")}>
+            Odśwież
+          </button>
+          <Link href="/faktury" className="rounded-lg border border-linia px-4 py-2 text-sm">
+            Faktury →
+          </Link>
+          <Link href="/sprawozdania" className="rounded-lg border border-linia px-4 py-2 text-sm">
+            Sprawozdania / uchwały →
+          </Link>
+        </div>
+      </Sekcja>
+
+      <Sekcja tytul="Nowy dekret ręczny (PK)" opis="Suma Wn musi równać się Ma. FV nie trzeba tu klikać.">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <Pole label="Data"><input type="date" value={data} onChange={(e) => setData(e.target.value)} /></Pole>
           <Pole label="Opis"><input value={opis} onChange={(e) => setOpis(e.target.value)} placeholder="Opis operacji" /></Pole>
