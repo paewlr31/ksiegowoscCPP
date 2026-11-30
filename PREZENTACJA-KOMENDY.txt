@@ -1,0 +1,160 @@
+================================================================================
+PREZENTACJA — KOMENDY PO KOLEI (kopiuj do CMD)
+Folder startowy: C:\Users\pryce\Desktop\studia\CPP\ksiegowosc
+Boost: C:\Users\pryce\boost_1_92_0  (zmienna BOOST_ROOT)
+================================================================================
+
+--------------------------------------------------------------------------------
+0. WEJDŹ W PROJEKT
+--------------------------------------------------------------------------------
+cd /d C:\Users\pryce\Desktop\studia\CPP\ksiegowosc
+dir
+
+Co robi: jesteś w repo. Musisz widzieć foldery: alfa, app, scripts, package.json
+
+
+--------------------------------------------------------------------------------
+1. REPO PUBLICZNE (GitHub)
+--------------------------------------------------------------------------------
+git remote -v
+
+Co robi: pokazuje origin → https://github.com/paewlr31/ksiegowoscCPP.git
+Powiedz: „repo publiczne”
+
+
+--------------------------------------------------------------------------------
+2. README + AI POLICY
+--------------------------------------------------------------------------------
+type README.md
+
+Co robi: widać start, komendy testów, AI policy na końcu pliku
+(albo otwórz README na GitHubie w przeglądarce)
+
+
+--------------------------------------------------------------------------------
+3. HELP WEB (Node) — opcjonalnie, 10 sekund
+--------------------------------------------------------------------------------
+npm run help
+
+Co robi: wypisuje pomoc aplikacji web (npm)
+Plik: scripts\help.mjs
+
+
+--------------------------------------------------------------------------------
+4. TESTY WEB (Node) — opcjonalnie
+--------------------------------------------------------------------------------
+npm test
+
+Co robi: testy VAT/CIT/dekret w Node → „TESTY ZIELONE”
+Plik: scripts\run-tests.mjs
+
+
+--------------------------------------------------------------------------------
+5. ZBUDUJ ALFĘ C++ + BOOST  (rób TYLKO gdy nie ma exe albo po zmianach)
+--------------------------------------------------------------------------------
+scripts\build-alfa.cmd
+
+Co robi:
+  - bierze BOOST_ROOT
+  - CMake + MSVC
+  - linkuje Boost.Program_options
+  - buduje alfa\build\Release\ksiegowosc-alfa.exe
+
+Jak exe już jest (u Ciebie zwykle jest) — ten krok POMIŃ i idź do 6.
+
+
+--------------------------------------------------------------------------------
+6. BOOST — HELP (główny dowód „pomoc w aplikacji”)
+--------------------------------------------------------------------------------
+alfa\build\Release\ksiegowosc-alfa.exe --help
+
+Co robi: Boost.Program_options wypisuje opcje (-h, --demo, --company…)
+Powiedz: „help z Boost.Program_options”
+
+
+--------------------------------------------------------------------------------
+7. BOOST — WERSJA
+--------------------------------------------------------------------------------
+alfa\build\Release\ksiegowosc-alfa.exe --version
+
+Co robi: pokazuje wersję programu i Boost (np. 1_92)
+
+
+--------------------------------------------------------------------------------
+8. BOOST + JSON — DEMO (FV → VAT → CIT → dekret → nlohmann)
+--------------------------------------------------------------------------------
+alfa\build\Release\ksiegowosc-alfa.exe --demo
+
+Co robi:
+  - Boost.Multiprecision (kwoty Money)
+  - VAT 23%, CIT 9%, dekret 200/700/220
+  - eksport JSON przez nlohmann/json (to NIE jest Boost — osobna lib pkt 1)
+W outputcie szukaj:
+  Boost: 1_92 (Program_options + Multiprecision)
+  "lib_pkt1": "nlohmann/json"
+  "boost": ["program_options", "multiprecision"]
+
+
+--------------------------------------------------------------------------------
+9. BOOST — DEMO Z WŁASNĄ NAZWĄ SPÓŁKI
+--------------------------------------------------------------------------------
+alfa\build\Release\ksiegowosc-alfa.exe --demo --company "WebShop Sp. z o.o."
+
+Co robi: to samo co --demo, ale z Twoją nazwą (--company z Program_options)
+
+
+--------------------------------------------------------------------------------
+10. TESTY C++ (ctest) — dowód unit testów alfy
+--------------------------------------------------------------------------------
+ctest --test-dir alfa\build -C Release --output-on-failure
+
+Co robi: odpala alfa_tests.exe → „100% tests passed”
+Testuje: VAT, CIT, Money (Boost.Multiprecision)
+
+
+--------------------------------------------------------------------------------
+11. GDZIE JEST BOOST W KODZIE (pokaż pliki, nie kompiluj)
+--------------------------------------------------------------------------------
+notepad alfa\src\main.cpp
+notepad alfa\include\ksiegowosc\money.hpp
+notepad alfa\src\demo.cpp
+
+Co robi:
+  main.cpp     → #include <boost/program_options.hpp>  (--help)
+  money.hpp    → #include <boost/multiprecision/...>     (kwoty)
+  demo.cpp     → #include <nlohmann/json.hpp>            (JSON ≠ Boost)
+
+
+--------------------------------------------------------------------------------
+12. ŚCIEŻKA WEB W PRZEGLĄDARCE (produkt, nie Boost)
+--------------------------------------------------------------------------------
+Otwórz produkcję / localhost:
+  /faktury      → KSeF api-test
+  /vat          → JPK test-e-dokumenty
+  /ksiegi       → auto-dekrety z FV
+  /sprawozdania → uchwała / SF / CIT-8 z liczbami
+  /pomoc        → help użytkownika web
+
+
+================================================================================
+MINI-ŚCIĄGA (30 sekund na sali) — tylko to:
+================================================================================
+cd /d C:\Users\pryce\Desktop\studia\CPP\ksiegowosc
+git remote -v
+alfa\build\Release\ksiegowosc-alfa.exe --help
+alfa\build\Release\ksiegowosc-alfa.exe --demo
+ctest --test-dir alfa\build -C Release --output-on-failure
+
+Potem przeglądarka: FV → KSeF → JPK → Sprawozdania.
+
+
+================================================================================
+CO POWIEDZIEĆ PRZY KAŻDYM PUNKCIE
+================================================================================
+Repo:     „Publiczne na GitHubie, README + AI policy.”
+Help:     „--help z Boost.Program_options.”
+Boost:    „Program_options do CLI, Multiprecision do pieniędzy — bez double.”
+JSON:     „nlohmann/json to osobna biblioteka z kryterium pkt 1, nie Boost.”
+Testy:    „ctest zielone na VAT/CIT/Money.”
+Web:      „Czas poszedł w bramki MF i pakiet roczny; AI do UI, liczenie weryfikuję sam.”
+================================================================================
