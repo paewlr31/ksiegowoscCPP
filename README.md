@@ -1,42 +1,41 @@
 # Biuro & Księgi
 
-Aplikacja webowa: **landing biura rachunkowego** + **pełny system księgowy / magazyn** dla spółek z o.o.
+Aplikacja webowa: **landing biura rachunkowego** + **pełny system księgowy / magazyn** dla spółek z o.o.  
+Alfa C++ (`alfa/`): CLI z **Boost.Program_options** + **Boost.Multiprecision** + **nlohmann/json**.
 
-- Instrukcja „dla debila”: **[DOKUMENTACJA.md](./DOKUMENTACJA.md)**
-- **Scenariusz default (CIT 9% / VAT 23% / UZ student):** **[scenariuszDefault.md](./scenariuszDefault.md)**
-- Specyfikacja: **[wymagania.txt](./wymagania.txt)**
-- Plan kursu C++ (osobny tor): **[plan-realizacji.txt](./plan-realizacji.txt)**
+- **Produkcja (Vercel):** https://ksiegowosc-cpp.vercel.app/
+- Instrukcja: **[DOKUMENTACJA.md](./DOKUMENTACJA.md)** · scenariusz: **[scenariuszDefault.md](./scenariuszDefault.md)**
+- Prezentacja CMD: **[PREZENTACJA-KOMENDY.txt](./PREZENTACJA-KOMENDY.txt)** · alfa: **[alfa/README.md](./alfa/README.md)**
 
-## Szybki start
+## Prezentacja — wklej CAŁOŚĆ do CMD (po kolei)
+
+```bat
+cd /d C:\Users\pryce\Desktop\studia\CPP\ksiegowosc
+git remote -v
+alfa\build\Release\ksiegowosc-alfa.exe --help
+alfa\build\Release\ksiegowosc-alfa.exe --version
+alfa\build\Release\ksiegowosc-alfa.exe --demo
+alfa\build\Release\alfa_tests.exe
+ctest --test-dir alfa\build -C Release --output-on-failure
+npm test
+```
+
+Jak nie ma `.exe` — najpierw jedna linia, potem znowu blok powyżej:
+```bat
+scripts\build-alfa.cmd
+```
+
+Potem przeglądarka: https://ksiegowosc-cpp.vercel.app/ → `/faktury` → `/vat` → `/sprawozdania` → `/pomoc`
+
+## Szybki start (dev lokalny)
 
 ```bash
 npm install
 cp .env.example .env.local
-# wklej DATABASE_URL z Neon + AUTH_SECRET
 npm run dev
 ```
 
-Otwórz http://localhost:3000
-
-### Weryfikacja na prezentację (komendy)
-
-**Web (Node):**
-```bat
-npm run help
-npm test
-```
-
-**Alfa C++ + Boost** (folder `alfa/`):
-```bat
-scripts\build-alfa.cmd
-alfa\build\Release\ksiegowosc-alfa.exe --help
-alfa\build\Release\ksiegowosc-alfa.exe --demo
-ctest --test-dir alfa\build -C Release --output-on-failure
-```
-
-Help w przeglądarce: `/pomoc` · pełna instrukcja: `DOKUMENTACJA.md` · szczegóły C++: `alfa/README.md`
-
-**Admin bootstrap:** `admin@ksiegowosc.local` / `Admin123!`
+http://localhost:3000 · Admin: `admin@ksiegowosc.local` / `Admin123!`
 
 ## Moduły (E2E)
 
